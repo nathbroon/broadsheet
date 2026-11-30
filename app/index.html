@@ -14,29 +14,23 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="preload" href="fonts/unifrakturmaguntia-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="fonts/old-standard-tt-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css">
+  <script>
+    // Load the saved format's stylesheets before first paint, so there is no flash of the wrong design.
+    (function () {
+      var look = 'victorian'; try { look = localStorage.getItem('bs-look') || look; } catch (e) {}
+      var css = { victorian: ['looks/victorian.css'], briefing: ['looks/modern.css', 'looks/briefing.css'],
+                  signal: ['looks/modern.css', 'looks/signal.css'], river: ['looks/modern.css', 'looks/river.css'] }[look] || ['looks/victorian.css'];
+      document.documentElement.dataset.look = look;
+      css.forEach(function (h) { document.write('<link rel="stylesheet" data-look-css href="' + h + '">'); });
+    })();
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead" id="top">
-    <div class="ears">
-      <div class="ear" id="earLeft"></div>
-      <h1 class="title"><a href="#/">The Broadsheet</a></h1>
-      <div class="ear ear-right" id="earRight"></div>
-    </div>
-    <div class="dateline" id="dateline"></div>
-    <nav class="sections" id="sectionNav" aria-label="Sections"></nav>
-    <button class="lamp" id="themeBtn" aria-label="Switch between day and night"></button>
-  </header>
+  <header id="top"></header>
   <main id="main" tabindex="-1"><p class="loading">Fetching today’s edition…</p></main>
   <footer class="colophon" id="colophon"></footer>
-  <nav class="dock" aria-label="App">
-    <a href="#/" data-tab="today">Front Page</a>
-    <a href="#/sections" data-tab="sections">Sections</a>
-    <a href="#/settings" data-tab="you">The Reader</a>
-  </nav>
+  <nav class="dock" id="dock" aria-label="App"></nav>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="app.js" type="module"></script>
 </body>

@@ -1,11 +1,11 @@
 /* The Broadsheet — Victorian newspaper. Day: aged newsprint. Night: the same paper read by gaslight. */
-@font-face { font-family: "Unifraktur"; src: url("fonts/unifrakturmaguntia-latin-400-normal.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Fell"; src: url("fonts/im-fell-english-latin-400-normal.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Fell"; font-style: italic; src: url("fonts/im-fell-english-latin-400-italic.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Fell SC"; src: url("fonts/im-fell-english-sc-latin-400-normal.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Old Standard"; src: url("fonts/old-standard-tt-latin-400-normal.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Old Standard"; font-style: italic; src: url("fonts/old-standard-tt-latin-400-italic.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Old Standard"; font-weight: 700; src: url("fonts/old-standard-tt-latin-700-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Unifraktur"; src: url("../fonts/unifrakturmaguntia-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Fell"; src: url("../fonts/im-fell-english-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Fell"; font-style: italic; src: url("../fonts/im-fell-english-latin-400-italic.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Fell SC"; src: url("../fonts/im-fell-english-sc-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Old Standard"; src: url("../fonts/old-standard-tt-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Old Standard"; font-style: italic; src: url("../fonts/old-standard-tt-latin-400-italic.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Old Standard"; font-weight: 700; src: url("../fonts/old-standard-tt-latin-700-normal.woff2") format("woff2"); font-display: swap; }
 
 :root {
   --scale: 1;
@@ -184,3 +184,10 @@ code { font-size: .85em; border: 1px solid var(--hair); padding: 0 .25em; }
 .telegraph a::after { content: " ↗"; font-size: .8em; color: var(--muted); }
 .telegraph a:hover { text-decoration: underline; }
 .telegraph li span { font-style: italic; font-size: .8rem; color: var(--muted); }
+.formats { display: grid; gap: 8px; }
+@media (min-width: 560px) { .formats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.format { text-align: left; border: 1px solid var(--hair); background: transparent; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 44px; }
+.format.on { border: 2px solid var(--ink); }
+.format-name { font-family: var(--fell-sc); font-size: 1.05rem; }
+.format-blurb { font-style: italic; font-size: .82rem; color: var(--muted); line-height: 1.35; }
+.icon-btn { display: none; }

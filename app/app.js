@@ -19,13 +19,16 @@ const db = (() => {
   return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)) };
 })();
 
-const DEFAULT_PREFS = { theme: 'auto', scale: 1, hiddenSources: [], passphrase: '' };
+const DEFAULT_PREFS = { theme: 'auto', scale: 1, hiddenSources: [], passphrase: '', look: 'victorian' };
 const freshModel = () => ({ weights: {}, signals: 0, lastDecay: Date.now(), history: [] });
+function markSeen() { state.lastSeen = Date.now(); try { localStorage.setItem('bs-lastSeen', String(state.lastSeen)); } catch {} }
 const state = { edition: null, prefs: { ...DEFAULT_PREFS }, model: freshModel(), keyCache: null, reading: null };
 
 async function loadLocal() {
   state.prefs = { ...DEFAULT_PREFS, ...(await db.get('prefs').catch(() => null) || {}) };
   state.model = { ...freshModel(), ...(await db.get('model').catch(() => null) || {}) };
+  // "New since you last looked": the previous visit's time; this visit is remembered when the app is put away.
+  try { state.lastSeen = +localStorage.getItem('bs-lastSeen') || 0; } catch { state.lastSeen = 0; }
   // Interests fade slowly (about 3% a day) so the paper follows what you read now.
   const days = (Date.now() - state.model.lastDecay) / 864e5;
   if (days >= 1) {
@@ -43,6 +46,7 @@ const saveModel = () => db.set('model', state.model).catch(() => {});
 const savePrefs = () => db.set('prefs', state.prefs).catch(() => {});
 
 function applyPrefs() {
+  applyLook();
   const root = document.documentElement;
   root.dataset.theme = state.prefs.theme;
   root.style.setProperty('--scale', state.prefs.scale);
@@ -153,115 +157,312 @@ function ago(iso) {
 const SEC_KEY = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const VICTORIAN = { World: 'Foreign Intelligence', UK: 'Home News', Denmark: 'Danish Affairs', Science: 'Science & Discovery',
   Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters' };
-const vlabel = s => VICTORIAN[s] || s;
 const darkNow = () => state.prefs.theme === 'dark' || (state.prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 const ORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
-function dayOfYear(d) { return Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5); }
+const dayOfYear = d => Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
+const ICON_SUN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const ICON_MOON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+const themeIcon = () => darkNow() ? ICON_SUN : ICON_MOON;
+const editionName = d => { const h = d.getHours(); return h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening'; };
+const whyAttr = (a, broaden) => encodeURIComponent(JSON.stringify(reasons(a, broaden)));
+const actions = (a, broaden) => `<span class="card-actions">
+  <button class="why" data-why="${whyAttr(a, broaden)}" aria-label="Why this story?">Why?</button>
+  <button class="less" data-less="${a.id}" aria-label="Show less like this">Less</button></span>`;
+const routeNow = () => location.hash || '#/';
+const chipsNav = (front = 'For you') => { const r = routeNow(); return `<nav class="chips" aria-label="Sections"><a href="#/" class="chip" ${r === '#/' ? 'aria-current="page"' : ''}>${front}</a>${
+  state.edition.sections.map(s => `<a href="#/s/${s}" class="chip" ${r === `#/s/${s}` ? 'aria-current="page"' : ''}>${s}</a>`).join('')}</nav>`; };
+const linkOut = a => `<a href="${esc(a.url)}" target="_blank" rel="noopener" lang="${a.lang}">${esc(a.title)}</a>`;
+const initials = name => name.replace(/^The /, '').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
-function renderChrome() {
-  const e = state.edition; const now = new Date(); const gen = new Date(e.generated);
-  const h = gen.getHours();
-  const edition = h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
-  $('#earLeft').innerHTML = `<span>${edition} Edition</span><span>Printed at ${fmtTime(gen)}</span>`;
-  $('#earRight').innerHTML = `<span>Price: Gratis</span><span>${visible().length} Articles</span>`;
-  const date = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  $('#dateline').innerHTML = `<span>No. ${dayOfYear(now)}</span><span>${esc(date)}</span><span>Vol. ${ORD[now.getFullYear() - 2025] || 'I'}</span>`;
-  $('#themeBtn').textContent = darkNow() ? 'Daylight' : 'Gaslight';
-  const route = location.hash || '#/';
-  $('#sectionNav').innerHTML = [`<a href="#/" ${route === '#/' ? 'aria-current="page"' : ''}>Front Page</a>`,
-    ...e.sections.map(s => `<a href="#/s/${s}" ${route === `#/s/${s}` ? 'aria-current="page"' : ''}>${s}</a>`)].join('<span aria-hidden="true">·</span>');
-  const tab = route.startsWith('#/settings') ? 'you' : route.startsWith('#/s') ? 'sections' : route === '#/' ? 'today' : '';
-  document.querySelectorAll('.dock a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === tab));
-  document.body.classList.toggle('reading', route.startsWith('#/a/'));
-  const live = e.sources.filter(s => s.count);
-  $('#colophon').innerHTML = `<p>Intelligence gathered from ${live.map(s => esc(s.name)).join(', ')}. Every article links to its original; the text belongs to its publisher.</p>
-    <p>Printed and published by Nathan Brown, Croftware.</p>`;
-}
-
-// ---------------------------------------------------------------- items
-function card(a, { size = 'normal', broaden = false, read } = {}) {
-  const img = size === 'lead' && a.image ? `<img class="engraving" src="${esc(a.image)}" alt="" loading="lazy">` : '';
-  const why = encodeURIComponent(JSON.stringify(reasons(a, broaden)));
-  const meta = [a.readingMinutes ? `${a.readingMinutes} min.` : a.hasBody ? '' : 'Headline only', ago(a.published), a.outlets > 1 ? `${a.outlets} papers report` : ''].filter(Boolean).join(' · ');
-  return `<article class="item item-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">
-    ${img}
-    <div class="kicker">${broaden ? 'Beyond your usual · ' : ''}From ${esc(a.sourceName)}</div>
-    <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
-    ${a.standfirst && size !== 'small' ? `<p class="deck" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
-    <div class="meta">
-      <span>${esc(meta)}</span>
-      <span class="card-actions">
-        <button class="why" data-why="${why}" aria-label="Why this story?">Why?</button>
-        <button class="less" data-less="${a.id}" aria-label="Show less like this">Less</button>
-      </span>
-    </div>
-  </article>`;
-}
-
-// ---------------------------------------------------------------- views
+// Ranked stories, split into those readable in the app and headline-only "wires".
 function ranked() {
   const read = readIds();
   const all = visible().map(a => ({ a, s: score(a, read), aff: affinity(a) }));
   all.sort((x, y) => y.s - x.s);
-  // Stories with no text in the app (Reuters, AP, failed extractions) go to the telegraph box, not the columns.
   return { read, arts: all.filter(x => x.a.hasBody), wires: all.filter(x => !x.a.hasBody).map(x => x.a) };
 }
-function telegraph(list, n = 12) {
-  if (!list.length) return '';
-  return `<section class="col-section telegraph" aria-labelledby="tgHead"><h2 class="section-head" id="tgHead">By Electric Telegraph</h2>
-    <p class="tg-note">Headlines only — these papers do not furnish their full text. Each opens at the source.</p>
-    <ul>${list.slice(0, n).map(a => `<li><a href="${esc(a.url)}" target="_blank" rel="noopener" lang="${a.lang}">${esc(a.title)}</a> <span>— ${esc(a.sourceName)}, ${ago(a.published)}</span></li>`).join('')}</ul></section>`;
-}
-const sectionHead = (s, link = true) => `<h2 class="section-head">${link ? `<a href="#/s/${s}">${esc(vlabel(s))}</a>` : esc(vlabel(s))}</h2>`;
-
-function frontPage() {
-  const { read, arts, wires } = ranked();
-  const used = new Set();
+// A front-page plan shared by every format: lead, top stories, ~20% broadening, per-section picks.
+function plan({ top: nTop = 4, broaden: nB = 4, perSection = 4 } = {}) {
+  const r = ranked(); const used = new Set();
   const take = (list, n) => { const out = []; for (const x of list) { if (out.length >= n) break; if (!used.has(x.a.id)) { used.add(x.a.id); out.push(x.a); } } return out; };
-
-  const unread = arts.filter(x => !read.has(x.a.id));
+  const unread = r.arts.filter(x => !r.read.has(x.a.id));
   const brief = unread.slice(0, 5).map(x => x.a);
-  const lead = take(unread, 1)[0] || take(arts, 1)[0];
-  const top = take(arts, 4);
-  // About 20% of the page: important stories you would not normally pick.
-  const broadenPool = [...arts].filter(x => x.aff <= 0.05).sort((x, y) => y.a.importance - x.a.importance);
-  const broaden = take(broadenPool, 4);
-  const sections = state.edition.sections.map(s => ({ s, items: take(arts.filter(x => x.a.section === s), 4) })).filter(x => x.items.length);
-
-  if (!lead) { main.innerHTML = '<p class="empty">No intelligence has arrived for this edition.</p>'; return; }
-  main.innerHTML = `
-    <div class="front">
-      <div class="lead-col">${card(lead, { size: 'lead', read })}</div>
-      <aside class="summary" aria-labelledby="sumHead">
-        <h2 id="sumHead">Summary of the News</h2>
-        <ol>${brief.map(a => `<li><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a> <span>— ${esc(a.sourceName)}</span></li>`).join('')}</ol>
-      </aside>
-    </div>
-    <div class="ornament" aria-hidden="true">❧</div>
-    <div class="columns">
-      <section class="col-section">${top.map(a => card(a, { size: 'normal', read })).join('<hr>')}</section>
-      ${broaden.length ? `<section class="col-section" aria-label="Beyond your usual reading"><h2 class="section-head">${isNew() ? 'Also of Note' : 'Miscellaneous Intelligence'}</h2>
-        ${broaden.map(a => card(a, { size: 'small', broaden: true, read })).join('<hr>')}</section>` : ''}
-      ${telegraph(wires)}
-      ${sections.map(({ s, items }) => `<section class="col-section">${sectionHead(s)}${items.map(a => card(a, { size: 'small', read })).join('<hr>')}</section>`).join('')}
-    </div>`;
+  const lead = take(unread, 1)[0] || take(r.arts, 1)[0];
+  const top = take(r.arts, nTop);
+  const broaden = take([...r.arts].filter(x => x.aff <= 0.05).sort((x, y) => y.a.importance - x.a.importance), nB);
+  const sections = state.edition.sections.map(s => ({ s, items: take(r.arts.filter(x => x.a.section === s), perSection) })).filter(x => x.items.length);
+  return { ...r, brief, lead, top, broaden, sections };
 }
 
-function sectionPage(name) {
-  const { read, arts, wires } = ranked();
-  const list = arts.filter(x => x.a.section === name);
-  const sw = wires.filter(a => a.section === name);
-  main.innerHTML = `<h2 class="page-head">${esc(vlabel(name))}</h2>
-    ${list.length ? `<div class="lead-col solo">${card(list[0].a, { size: 'lead', read })}</div><div class="ornament" aria-hidden="true">❧</div>
-      <div class="columns">${list.slice(1).map(x => `<section class="col-section">${card(x.a, { size: 'normal', read })}</section>`).join('')}${telegraph(sw, 20)}</div>`
-      : sw.length ? `<div class="columns">${telegraph(sw, 20)}</div>` : '<p class="empty">Nothing in this department in the present edition.</p>'}`;
+// ---------------------------------------------------------------- formats
+const LOOKS = {
+  victorian: {
+    name: 'Victorian', blurb: 'A 19th-century broadsheet: blackletter masthead, ruled columns, gaslight at night.',
+    css: ['looks/victorian.css'], back: '← Return to the Front Page', dock: ['Front Page', 'Sections', 'The Reader'],
+    label: s => VICTORIAN[s] || s, empty: 'No intelligence has arrived for this edition.',
+    header(e) {
+      const now = new Date(); const gen = new Date(e.generated);
+      const date = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const r = routeNow();
+      return `<header class="masthead">
+        <div class="ears">
+          <div class="ear"><span>${editionName(gen)} Edition</span><span>Printed at ${fmtTime(gen)}</span></div>
+          <h1 class="title"><a href="#/">The Broadsheet</a></h1>
+          <div class="ear ear-right"><span>Price: Gratis</span><span>${visible().length} Articles</span></div>
+        </div>
+        <div class="dateline"><span>No. ${dayOfYear(now)}</span><span>${esc(date)}</span><span>Vol. ${ORD[now.getFullYear() - 2025] || 'I'}</span></div>
+        <nav class="sections" aria-label="Sections">${[`<a href="#/" ${r === '#/' ? 'aria-current="page"' : ''}>Front Page</a>`,
+          ...e.sections.map(s => `<a href="#/s/${s}" ${r === `#/s/${s}` ? 'aria-current="page"' : ''}>${s}</a>`)].join('<span aria-hidden="true">·</span>')}</nav>
+        <button class="lamp" data-theme-toggle aria-label="Switch between day and night">${darkNow() ? 'Daylight' : 'Gaslight'}</button>
+      </header>`;
+    },
+    colophon: live => `<p>Intelligence gathered from ${live}. Every article links to its original; the text belongs to its publisher.</p><p>Printed and published by Nathan Brown, Croftware.</p>`,
+    card(a, { size = 'normal', broaden = false, read } = {}) {
+      const img = size === 'lead' && a.image ? `<img class="engraving" src="${esc(a.image)}" alt="" loading="lazy">` : '';
+      const meta = [a.readingMinutes ? `${a.readingMinutes} min.` : '', ago(a.published), a.outlets > 1 ? `${a.outlets} papers report` : ''].filter(Boolean).join(' · ');
+      return `<article class="item item-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">${img}
+        <div class="kicker">${broaden ? 'Beyond your usual · ' : ''}From ${esc(a.sourceName)}</div>
+        <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
+        ${a.standfirst && size !== 'small' ? `<p class="deck" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
+        <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div></article>`;
+    },
+    telegraph(list, n = 12) {
+      if (!list.length) return '';
+      return `<section class="col-section telegraph" aria-label="Headlines from other papers"><h2 class="section-head">By Electric Telegraph</h2>
+        <p class="tg-note">Headlines only — these papers do not furnish their full text. Each opens at the source.</p>
+        <ul>${list.slice(0, n).map(a => `<li>${linkOut(a)} <span>— ${esc(a.sourceName)}, ${ago(a.published)}</span></li>`).join('')}</ul></section>`;
+    },
+    front() {
+      const p = plan(); const L = this; const read = p.read;
+      if (!p.lead) return `<p class="empty">${L.empty}</p>`;
+      return `<div class="front">
+          <div class="lead-col">${L.card(p.lead, { size: 'lead', read })}</div>
+          <aside class="summary" aria-labelledby="sumHead"><h2 id="sumHead">Summary of the News</h2>
+            <ol>${p.brief.map(a => `<li><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a> <span>— ${esc(a.sourceName)}</span></li>`).join('')}</ol></aside>
+        </div>
+        <div class="ornament" aria-hidden="true">❧</div>
+        <div class="columns">
+          <section class="col-section">${p.top.map(a => L.card(a, { read })).join('<hr>')}</section>
+          ${p.broaden.length ? `<section class="col-section" aria-label="Beyond your usual reading"><h2 class="section-head">${isNew() ? 'Also of Note' : 'Miscellaneous Intelligence'}</h2>
+            ${p.broaden.map(a => L.card(a, { size: 'small', broaden: true, read })).join('<hr>')}</section>` : ''}
+          ${L.telegraph(p.wires)}
+          ${p.sections.map(({ s, items }) => `<section class="col-section"><h2 class="section-head"><a href="#/s/${s}">${esc(L.label(s))}</a></h2>${items.map(a => L.card(a, { size: 'small', read })).join('<hr>')}</section>`).join('')}
+        </div>`;
+    },
+    section(name) {
+      const { read, arts, wires } = ranked(); const L = this;
+      const list = arts.filter(x => x.a.section === name); const sw = wires.filter(a => a.section === name);
+      return `<h2 class="page-head">${esc(L.label(name))}</h2>
+        ${list.length ? `<div class="lead-col solo">${L.card(list[0].a, { size: 'lead', read })}</div><div class="ornament" aria-hidden="true">❧</div>
+          <div class="columns">${list.slice(1).map(x => `<section class="col-section">${L.card(x.a, { read })}</section>`).join('')}${L.telegraph(sw, 20)}</div>`
+          : sw.length ? `<div class="columns">${L.telegraph(sw, 20)}</div>` : '<p class="empty">Nothing in this department in the present edition.</p>'}`;
+    },
+    index(counts) {
+      return `<h2 class="page-head">Contents</h2><ol class="contents">${state.edition.sections.map(s => `<li><a href="#/s/${s}"><span>${esc(this.label(s))}</span><span class="leader" aria-hidden="true"></span><span>${counts[s] || 0} articles</span></a></li>`).join('')}</ol>`;
+    },
+  },
+
+  briefing: {
+    name: 'Briefing', blurb: 'Calm magazine cards, a colour per section, a five-minute summary at the top.',
+    css: ['looks/modern.css', 'looks/briefing.css'], back: '‹ Back', dock: ['Today', 'Sections', 'You'],
+    label: s => s, empty: 'No stories in this edition yet.',
+    header(e) {
+      const now = new Date(); const h = now.getHours();
+      return `<header class="top"><div class="top-row"><div class="greet">
+          <span class="dateline">${fmtDate(now)} · updated ${fmtTime(new Date(e.generated))}</span>
+          <span class="hello">${h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}</span></div>
+          <button class="icon-btn" data-theme-toggle aria-label="Switch between day and night">${themeIcon()}</button></div>
+        ${chipsNav()}</header>`;
+    },
+    colophon: live => `<p>Stories from ${live}. Every article links to its original; text belongs to its publisher.</p><p>Broadsheet · Nathan Brown, Croftware</p>`,
+    card(a, { size = 'normal', broaden = false, read } = {}) {
+      const img = size === 'lead' && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
+      const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published)].filter(Boolean).join(' · ');
+      return `<article class="item card card-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="${SEC_KEY(a.section)}">${img}
+        <div class="card-top"><span class="tag">${esc(a.section)}</span>${broaden ? '<span class="tag tag-quiet">Beyond your usual</span>' : ''}${a.outlets > 1 ? `<span class="outlets">${a.outlets} outlets</span>` : ''}</div>
+        <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
+        ${a.standfirst && size !== 'small' ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
+        <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div></article>`;
+    },
+    telegraph(list, n = 10) {
+      if (!list.length) return '';
+      return `<section class="telegraph" aria-label="Headlines elsewhere"><h2 class="tg-head">Headlines elsewhere</h2>
+        <p class="tg-note">These outlets don’t share full text, so each opens on their site.</p>
+        <ul>${list.slice(0, n).map(a => `<li>${linkOut(a)} <span>· ${esc(a.sourceName)}, ${ago(a.published)}</span></li>`).join('')}</ul></section>`;
+    },
+    front() {
+      const p = plan(); const L = this; const read = p.read;
+      if (!p.lead) return `<p class="empty">${L.empty}</p>`;
+      return `<section class="brief" aria-labelledby="briefHead">
+          <div class="brief-head"><h2 id="briefHead">Today in 5 minutes</h2><span>${visible().length} stories today</span></div>
+          <ol>${p.brief.map(a => `<li data-sec="${SEC_KEY(a.section)}"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></li>`).join('')}</ol></section>
+        <div class="lead-row">${L.card(p.lead, { size: 'lead', read })}<div class="pair">${p.top.map(a => L.card(a, { size: 'small', read })).join('')}</div></div>
+        ${p.broaden.length ? `<section class="block" aria-labelledby="bh"><h2 class="block-head" id="bh">${isNew() ? 'Also important today' : 'Beyond your usual reading'}</h2>
+          <div class="pair">${p.broaden.map(a => L.card(a, { size: 'small', broaden: true, read })).join('')}</div></section>` : ''}
+        ${p.sections.map(({ s, items }) => `<section class="block"><h2 class="block-head"><a href="#/s/${s}">${s}<span aria-hidden="true"> ›</span></a></h2>
+          <div class="pair">${items.map(a => L.card(a, { size: 'small', read })).join('')}</div></section>`).join('')}
+        ${L.telegraph(p.wires)}`;
+    },
+    section(name) {
+      const { read, arts, wires } = ranked(); const L = this;
+      const list = arts.filter(x => x.a.section === name); const sw = wires.filter(a => a.section === name);
+      return `<h2 class="page-head">${esc(name)}</h2>
+        ${list.length ? `${L.card(list[0].a, { size: 'lead', read })}<div class="pair">${list.slice(1).map(x => L.card(x.a, { size: 'small', read })).join('')}</div>` : ''}
+        ${L.telegraph(sw, 20)}${!list.length && !sw.length ? '<p class="empty">Nothing in this section in the current edition.</p>' : ''}`;
+    },
+    index(counts) {
+      return `<h2 class="page-head">Sections</h2><div class="tiles">${state.edition.sections.map(s => `<a class="section-tile" data-sec="${SEC_KEY(s)}" href="#/s/${s}"><span class="tile-name">${s}</span><span class="tile-count">${counts[s] || 0} stories</span></a>`).join('')}</div>`;
+    },
+  },
+
+  signal: {
+    name: 'Signal', blurb: 'Crisp Swiss grid; stories ranked and numbered the way Broadsheet ordered them.',
+    css: ['looks/modern.css', 'looks/signal.css'], back: '← Back', dock: ['Today', 'Sections', 'You'],
+    label: s => s, empty: 'No stories in this edition yet.',
+    header(e) {
+      const gen = new Date(e.generated);
+      const d = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+      return `<header class="sig-head"><div class="sig-top"><span>${d} · ${editionName(gen)} edition · ${fmtTime(gen)}</span>
+          <button class="icon-btn" data-theme-toggle aria-label="Switch between day and night">${themeIcon()}</button></div>
+        <h1 class="sig-title"><a href="#/">Broadsheet<span>.</span></a></h1>${chipsNav()}</header>`;
+    },
+    colophon: live => `<p>Sources: ${live}. Every article links to its original; text belongs to its publisher.</p><p>Broadsheet · Nathan Brown, Croftware</p>`,
+    card(a, { n, lead = false, broaden = false, read, standfirst = false } = {}) {
+      const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published), a.outlets > 1 ? `${a.outlets} outlets` : ''].filter(Boolean).join(' · ');
+      const num = String(n).padStart(2, '0');
+      const kicker = `<div class="kicker">${esc(a.section)}${broaden ? ' · beyond your usual' : ''}</div>`;
+      const rest = `<h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
+        ${a.standfirst && (lead || standfirst) ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
+        <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div>`;
+      const cls = `item rank${lead ? ' rank-lead' : ''}${read?.has(a.id) ? ' is-read' : ''}`;
+      return lead
+        ? `<article class="${cls}" data-id="${a.id}"><div class="lead-top"><span class="num">${num}</span>${kicker}</div>${rest}</article>`
+        : `<article class="${cls}" data-id="${a.id}"><span class="num">${num}</span><div>${kicker}${rest}</div></article>`;
+    },
+    telegraph(list, n = 10) { return LOOKS.briefing.telegraph(list, n); },
+    front() {
+      const p = plan({ top: 8, broaden: 3, perSection: 3 }); const L = this; const read = p.read;
+      if (!p.lead) return `<p class="empty">${L.empty}</p>`;
+      let i = 1;
+      return `<div class="sig-grid"><div>
+          ${L.card(p.lead, { n: i++, lead: true, read })}
+          ${p.top.map(a => L.card(a, { n: i++, read, standfirst: i <= 4 })).join('')}
+        </div><div class="sig-side">
+          ${p.broaden.length ? `<section class="beyond" aria-labelledby="bh"><h2 id="bh">${isNew() ? 'Also important today' : 'Beyond your usual'}</h2>
+            ${p.broaden.map(a => L.card(a, { n: i++, broaden: true, read })).join('')}</section>` : ''}
+          ${L.telegraph(p.wires, 8)}
+        </div></div>
+        <div class="sig-sections">${p.sections.map(({ s, items }) => `<section class="sig-section"><h2><a href="#/s/${s}">${s} →</a></h2>
+          ${items.map(a => L.card(a, { n: i++, read })).join('')}</section>`).join('')}</div>`;
+    },
+    section(name) {
+      const { read, arts, wires } = ranked(); const L = this;
+      const list = arts.filter(x => x.a.section === name); const sw = wires.filter(a => a.section === name);
+      return `<h2 class="page-head">${esc(name)}</h2><div class="sig-grid"><div>
+        ${list.map((x, k) => L.card(x.a, { n: k + 1, lead: k === 0, read, standfirst: k < 4 })).join('')}
+        ${!list.length && !sw.length ? '<p class="empty">Nothing in this section in the current edition.</p>' : ''}</div>
+        <div class="sig-side">${L.telegraph(sw, 20)}</div></div>`;
+    },
+    index(counts) { return LOOKS.briefing.index.call(this, counts); },
+  },
+
+  river: {
+    name: 'River', blurb: 'The day as a live timeline, newest first, with what’s new since you last looked.',
+    css: ['looks/modern.css', 'looks/river.css'], back: '← Back to the river', dock: ['River', 'Topics', 'You'],
+    label: s => s, empty: 'Nothing has come down the river yet.',
+    header(e) {
+      return `<header class="riv-head"><div class="riv-top"><div>
+          <h1 class="riv-title"><a href="#/">Broadsheet</a></h1>
+          <span class="riv-live"><i aria-hidden="true"></i>Updated ${fmtTime(new Date(e.generated))} · ${visible().length} stories</span></div>
+          <button class="icon-btn" data-theme-toggle aria-label="Switch between day and night">${themeIcon()}</button></div>
+        ${chipsNav('All')}</header>`;
+    },
+    colophon: live => `<p>Flowing in from ${live}. Every article links to its original; text belongs to its publisher.</p><p>Broadsheet · Nathan Brown, Croftware</p>`,
+    entry(a, { read, since, broaden = false } = {}) {
+      const t = new Date(a.published);
+      const big = a.importance >= 0.6 || a.outlets >= 3;
+      const names = [a.sourceName, ...a.alsoIn.map(x => x.name)].filter((v, k, arr) => arr.indexOf(v) === k);
+      const fresh = since && Date.parse(a.published) > since;
+      return `<article class="item flow${big ? ' big' : ''}${fresh ? ' new' : ''}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="${SEC_KEY(a.section)}">
+        <span class="time">${fmtTime(t)}</span>
+        <span class="rail" aria-hidden="true"><span class="dot"></span><span class="line"></span></span>
+        <div class="body">
+          <div class="kicker">${esc(a.section)}${broaden ? ' · <b>beyond your usual</b>' : ''}${fresh ? ' · <b>new</b>' : ''}</div>
+          <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
+          ${big && a.standfirst ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
+          <div class="meta"><span class="who"><span class="badges" aria-hidden="true">${names.slice(0, 4).map(n => `<span class="badge">${esc(initials(n))}</span>`).join('')}</span>
+            <span>${names.length > 1 ? `${names.length} outlets` : esc(a.sourceName)}${a.readingMinutes ? ` · ${a.readingMinutes} min` : ''}</span></span>${actions(a, broaden)}</div>
+        </div></article>`;
+    },
+    stream(items, { read, since, broadenIds = new Set() }) {
+      const today = new Date().toDateString(); const yest = new Date(Date.now() - 864e5).toDateString();
+      let last = '';
+      return items.map(a => {
+        const d = new Date(a.published).toDateString();
+        const sep = d !== last ? `<div class="day-sep">${d === today ? 'Today' : d === yest ? 'Yesterday' : new Date(a.published).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}</div>` : '';
+        last = d;
+        return sep + this.entry(a, { read, since, broaden: broadenIds.has(a.id) });
+      }).join('');
+    },
+    telegraph(list, n = 10) { return LOOKS.briefing.telegraph(list, n); },
+    front() {
+      const p = plan({ top: 30, broaden: 6, perSection: 3 }); const L = this;
+      if (!p.lead) return `<p class="empty">${L.empty}</p>`;
+      const pick = [p.lead, ...p.top, ...p.broaden, ...p.sections.flatMap(x => x.items)];
+      pick.sort((x, y) => Date.parse(y.published) - Date.parse(x.published));
+      const since = state.lastSeen || 0;
+      const fresh = since ? visible().filter(a => a.hasBody && Date.parse(a.published) > since).length : 0;
+      return `<div class="stream">
+        ${since ? `<div class="catchup"><span><strong>${fresh} new</strong> since you last looked at ${fmtTime(new Date(since))}</span><button data-caught-up>Mark caught up</button></div>` : ''}
+        ${L.stream(pick, { read: p.read, since, broadenIds: new Set(p.broaden.map(a => a.id)) })}
+        ${L.telegraph(p.wires)}</div>`;
+    },
+    section(name) {
+      const { read, arts, wires } = ranked(); const L = this;
+      const list = arts.filter(x => x.a.section === name).map(x => x.a).sort((x, y) => Date.parse(y.published) - Date.parse(x.published));
+      const sw = wires.filter(a => a.section === name);
+      return `<h2 class="page-head">${esc(name)}</h2><div class="stream">${L.stream(list, { read, since: state.lastSeen })}${L.telegraph(sw, 20)}
+        ${!list.length && !sw.length ? '<p class="empty">Nothing in this topic in the current edition.</p>' : ''}</div>`;
+    },
+    index(counts) { return LOOKS.briefing.index.call(this, counts).replace('>Sections<', '>Topics<'); },
+  },
+};
+const L = () => LOOKS[state.prefs.look] || LOOKS.victorian;
+
+function applyLook() {
+  const look = L();
+  document.documentElement.dataset.look = state.prefs.look in LOOKS ? state.prefs.look : 'victorian';
+  const want = look.css;
+  const links = [...document.querySelectorAll('link[data-look-css]')];
+  if (links.map(l => l.getAttribute('href')).join() !== want.join()) {
+    links.forEach(l => l.remove());
+    for (const href of want) {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet'; l.href = href; l.setAttribute('data-look-css', '');
+      document.head.appendChild(l);
+    }
+  }
+  try { localStorage.setItem('bs-look', state.prefs.look); } catch {}
 }
 
+function renderChrome() {
+  const e = state.edition; const look = L();
+  $('#top').outerHTML = look.header(e).replace(/^<header class="/, '<header id="top" class="');
+  const r = routeNow();
+  const tab = r.startsWith('#/settings') ? 'you' : r.startsWith('#/s') ? 'sections' : r === '#/' ? 'today' : '';
+  $('#dock').innerHTML = [['#/', 'today'], ['#/sections', 'sections'], ['#/settings', 'you']]
+    .map(([href, t], k) => `<a href="${href}" data-tab="${t}" ${t === tab ? 'aria-current="page"' : ''}>${look.dock[k]}</a>`).join('');
+  document.body.classList.toggle('reading', r.startsWith('#/a/'));
+  const live = e.sources.filter(s => s.count).map(s => esc(s.name)).join(', ');
+  $('#colophon').innerHTML = look.colophon(live);
+}
+
+function frontPage() { main.innerHTML = L().front(); }
+function sectionPage(name) { main.innerHTML = L().section(name); }
 function sectionsIndex() {
   const counts = {};
   visible().filter(a => a.hasBody).forEach(a => { counts[a.section] = (counts[a.section] || 0) + 1; });
-  main.innerHTML = `<h2 class="page-head">Contents</h2>
-    <ol class="contents">${state.edition.sections.map(s => `<li><a href="#/s/${s}"><span>${esc(vlabel(s))}</span><span class="leader" aria-hidden="true"></span><span>${counts[s] || 0} articles</span></a></li>`).join('')}</ol>`;
+  main.innerHTML = L().index(counts);
 }
 
 async function articlePage(id) {
@@ -269,8 +470,8 @@ async function articlePage(id) {
   if (!a) { main.innerHTML = '<p class="empty">That story is no longer in the current edition. <a href="#/">Back to the front page</a></p>'; return; }
   learn(a, 1, 'open');
   const why = reasons(a, affinity(a) <= 0.05 && a.importance > 0.5);
-  main.innerHTML = `<a class="back" href="#/" data-back>← Return to the Front Page</a><article class="story" lang="${a.lang}">
-    <div class="kicker">${esc(vlabel(a.section))} · From ${esc(a.sourceName)}</div>
+  main.innerHTML = `<a class="back" href="#/" data-back>${esc(L().back)}</a><article class="story" lang="${a.lang}" data-sec="${SEC_KEY(a.section)}">
+    <div class="kicker">${esc(L().label(a.section))} · ${esc(a.sourceName)}</div>
     <h2 class="story-title">${esc(a.title)}</h2>
     ${a.standfirst ? `<p class="story-standfirst">${esc(a.standfirst)}</p>` : ''}
     <div class="story-meta">${a.byline ? `<span>${esc(a.byline)}</span>` : ''}<span>${new Date(a.published).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>${a.readingMinutes ? `<span>${a.readingMinutes} min read</span>` : ''}</div>
@@ -341,7 +542,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { if (r.since != null) { r.visibleMs += performance.now() - r.since; r.since = null; } saveModel(); }
   else r.since = performance.now();
 });
-addEventListener('pagehide', finishReading);
+addEventListener('pagehide', () => { finishReading(); markSeen(); });
 
 // ---------------------------------------------------------------- settings
 const label = f => {
@@ -360,6 +561,10 @@ function settingsPage() {
   const needsPass = e.sources.some(s => s.mode === 'extract');
   main.innerHTML = `<div class="settings">
     <h2 class="page-head">Settings</h2>
+    <section><h3>Format</h3>
+      <div class="formats" role="radiogroup" aria-label="Format">${Object.entries(LOOKS).map(([k, v]) => `<button class="format${k === (p.look in LOOKS ? p.look : 'victorian') ? ' on' : ''}" role="radio" aria-checked="${k === p.look}" data-look="${k}">
+        <span class="format-name">${v.name}</span><span class="format-blurb">${v.blurb}</span></button>`).join('')}</div>
+    </section>
     <section><h3>Reading</h3>
       <label class="row">Theme
         <select id="theme"><option value="auto">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
@@ -382,6 +587,9 @@ function settingsPage() {
     </section>
     <p class="hint">Edition built ${new Date(e.generated).toLocaleString('en-GB')}. </p>
   </div>`;
+  main.querySelectorAll('[data-look]').forEach(b => b.onclick = () => {
+    p.look = b.dataset.look; savePrefs(); applyPrefs(); renderChrome(); settingsPage(); toast(`${LOOKS[p.look].name} format`);
+  });
   $('#theme').value = p.theme;
   $('#theme').onchange = ev => { p.theme = ev.target.value; applyPrefs(); savePrefs(); };
   $('#scale').oninput = ev => { p.scale = +ev.target.value; $('#scaleOut').textContent = `${Math.round(p.scale * 100)}%`; applyPrefs(); savePrefs(); };
@@ -433,14 +641,18 @@ document.addEventListener('click', ev => {
   }
 });
 
-$('#themeBtn').addEventListener('click', () => {
-  state.prefs.theme = darkNow() ? 'light' : 'dark';
-  applyPrefs(); savePrefs(); if (state.edition) renderChrome();
+document.addEventListener('click', ev => {
+  if (ev.target.closest('[data-theme-toggle]')) {
+    state.prefs.theme = darkNow() ? 'light' : 'dark';
+    applyPrefs(); savePrefs(); if (state.edition) renderChrome();
+  } else if (ev.target.closest('[data-caught-up]')) {
+    markSeen(); route();
+  }
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => state.edition && renderChrome());
 
 // Card pictures that fail to load are simply left out.
-document.addEventListener('error', ev => { if (ev.target.matches?.('img.engraving')) ev.target.remove(); }, true);
+document.addEventListener('error', ev => { if (ev.target.matches?.('img.engraving, img.card-img')) ev.target.remove(); }, true);
 
 // ---------------------------------------------------------------- routing
 async function route() {

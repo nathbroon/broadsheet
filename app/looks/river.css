@@ -1,0 +1,58 @@
+/* River — the day as a live timeline. Night is true black for OLED screens. */
+:root {
+  --bg: #F5F5F0; --card: #EAEAE3; --ink: #121212; --soft: #3A3A36; --muted: #5C5C56; --line: #D6D6CE;
+  --accent: #B83A22; --dotlead: #E2553A; --chip: #EAEAE3; --dock: #121212; --dock-ink: #F5F5F0; --warn: #B83A22;
+  --t-world: #E4E9F2; --t-uk: #E6E7EA; --t-denmark: #F2E3DF; --t-science: #E9E4F3; --t-technology: #E0EDEE; --t-business: #F0EAD8; --t-culture: #F2E6DC;
+  --d-world: #2F63B8; --d-uk: #4F5B6B; --d-denmark: #B5483A; --d-science: #6A4FC2; --d-technology: #0B6E79; --d-business: #8A6A12; --d-culture: #A8572A;
+  --head: "Space Grotesk", "Inter", system-ui, sans-serif; --head-track: -0.015em; --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --r: 14px; --story-bg: transparent; --story-pad: 8px 0 28px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] {
+  --bg: #000000; --card: #141413; --ink: #F2F2EE; --soft: #CFCFC9; --muted: #9C9C95; --line: #2C2C2A;
+  --accent: #FF8F72; --dotlead: #FF7A59; --chip: #1C1C1B; --dock: #F2F2EE; --dock-ink: #000000; --warn: #FF8F72;
+  --t-world: #141B26; --t-uk: #18191B; --t-denmark: #261614; --t-science: #1B1726; --t-technology: #11201F; --t-business: #211D12; --t-culture: #231A14;
+  --d-world: #7FA8E8; --d-uk: #A9B3C1; --d-denmark: #F0A094; --d-science: #B6A3F0; --d-technology: #6FD3DD; --d-business: #E5C07B; --d-culture: #E8A77C;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #000000; --card: #141413; --ink: #F2F2EE; --soft: #CFCFC9; --muted: #9C9C95; --line: #2C2C2A;
+  --accent: #FF8F72; --dotlead: #FF7A59; --chip: #1C1C1B; --dock: #F2F2EE; --dock-ink: #000000; --warn: #FF8F72;
+  --t-world: #141B26; --t-uk: #18191B; --t-denmark: #261614; --t-science: #1B1726; --t-technology: #11201F; --t-business: #211D12; --t-culture: #231A14;
+  --d-world: #7FA8E8; --d-uk: #A9B3C1; --d-denmark: #F0A094; --d-science: #B6A3F0; --d-technology: #6FD3DD; --d-business: #E5C07B; --d-culture: #E8A77C;
+  color-scheme: dark;
+}
+
+.riv-head { padding: 18px 0 0; }
+.riv-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.riv-title { margin: 0; font-family: var(--head); font-weight: 700; font-size: 1.6rem; letter-spacing: -0.02em; }
+.riv-title a { text-decoration: none; }
+.riv-live { display: flex; align-items: center; gap: 6px; font-size: .75rem; color: var(--muted); margin-top: 2px; }
+.riv-live i { width: 7px; height: 7px; border-radius: 4px; background: var(--dotlead); }
+.riv-top .icon-btn { background: transparent; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); }
+
+.stream { max-width: 720px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; }
+.catchup { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--card); font-size: .85rem; margin-bottom: 8px; }
+.catchup button { white-space: nowrap; border: 0; background: none; font-weight: 600; color: var(--accent); cursor: pointer; min-height: 36px; padding: 0 4px; }
+.day-sep { font-family: var(--mono); font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; padding: 14px 0 8px 70px; }
+.flow { display: grid; grid-template-columns: 46px 16px minmax(0, 1fr); column-gap: 8px; }
+.flow .time { font-family: var(--mono); font-size: .75rem; color: var(--muted); padding-top: 3px; text-align: right; }
+.flow .rail { display: flex; flex-direction: column; align-items: center; }
+.flow .dot { width: 10px; height: 10px; border-radius: 6px; margin-top: 5px; background: var(--dot); box-shadow: 0 0 0 4px var(--bg); flex: none; }
+.flow .line { flex: 1; width: 2px; background: var(--line); }
+.flow .body { padding-bottom: 20px; display: flex; flex-direction: column; gap: 5px; }
+.flow .kicker { font-size: .68rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.flow .kicker b { color: var(--accent); font-weight: 600; }
+.flow .headline { margin: 0; font-family: var(--head); font-weight: 600; font-size: 1.08rem; line-height: 1.2; letter-spacing: -0.01em; }
+.flow .standfirst { margin: 0; font-size: .92rem; line-height: 1.45; color: var(--soft); }
+.flow .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .74rem; color: var(--muted); flex-wrap: wrap; }
+.flow .who { display: flex; align-items: center; gap: 8px; }
+.badges { display: flex; }
+.badge { width: 22px; height: 22px; border-radius: 11px; border: 2px solid var(--bg); background: var(--card); color: var(--ink); font-size: .58rem; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-left: -6px; }
+.badge:first-child { margin-left: 0; }
+.flow.big .dot { width: 14px; height: 14px; margin-top: 4px; background: var(--dotlead); }
+.flow.big .headline { font-size: clamp(1.35rem, 4vw, 1.7rem); line-height: 1.12; }
+.flow.new .time { color: var(--accent); }
+.engraving, .card-img { display: none; }
+.stream .telegraph { margin: 10px 0 0 70px; }
+@media (max-width: 420px) { .stream .telegraph { margin-left: 0; } .day-sep { padding-left: 0; } }
+.story > .kicker { background: var(--tint); }
