@@ -150,30 +150,40 @@ function ago(iso) {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
+const SEC_KEY = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+const darkNow = () => state.prefs.theme === 'dark' || (state.prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+const ICON_SUN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const ICON_MOON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+
 function renderChrome() {
-  const e = state.edition; const gen = new Date(e.generated);
-  $('#dateline').textContent = fmtDate(new Date());
-  const h = gen.getHours();
-  $('#editionLine').textContent = `${h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening'} edition · updated ${fmtTime(gen)} · ${visible().length} stories`;
-  const route = location.hash;
-  $('#sectionNav').innerHTML = [`<a href="#/" ${route === '#/' || !route ? 'aria-current="page"' : ''}>Front page</a>`,
-    ...e.sections.map(s => `<a href="#/s/${s}" ${route === `#/s/${s}` ? 'aria-current="page"' : ''}>${s}</a>`)].join('');
+  const e = state.edition; const now = new Date();
+  const h = now.getHours();
+  $('#dateline').textContent = `${fmtDate(now)} · updated ${fmtTime(new Date(e.generated))}`;
+  $('#hello').textContent = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  $('#themeBtn').innerHTML = darkNow() ? ICON_SUN : ICON_MOON;
+  const route = location.hash || '#/';
+  $('#sectionNav').innerHTML = [`<a href="#/" class="chip" ${route === '#/' ? 'aria-current="page"' : ''}>For you</a>`,
+    ...e.sections.map(s => `<a href="#/s/${s}" class="chip" data-sec="${SEC_KEY(s)}" ${route === `#/s/${s}` ? 'aria-current="page"' : ''}>${s}</a>`)].join('');
+  const tab = route.startsWith('#/settings') ? 'you' : route.startsWith('#/s') ? 'sections' : route === '#/' ? 'today' : '';
+  document.querySelectorAll('.dock a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === tab));
+  document.body.classList.toggle('reading', route.startsWith('#/a/'));
   const live = e.sources.filter(s => s.count);
   $('#colophon').innerHTML = `<p>Stories from ${live.map(s => esc(s.name)).join(', ')}. Every article links to its original; text belongs to its publisher.</p>
-    <p>Broadsheet · Nathan Brown, Croftware · <a href="#/settings">What Broadsheet has learned</a></p>`;
+    <p>Broadsheet · Nathan Brown, Croftware</p>`;
 }
 
 // ---------------------------------------------------------------- cards
 function card(a, { size = 'normal', broaden = false, read } = {}) {
   const img = size === 'lead' && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
   const why = encodeURIComponent(JSON.stringify(reasons(a, broaden)));
-  return `<article class="card card-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">
+  const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : a.hasBody ? '' : 'headline', ago(a.published)].filter(Boolean).join(' · ');
+  return `<article class="card card-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="${SEC_KEY(a.section)}">
     ${img}
-    <div class="kicker">${esc(a.section)} · ${esc(a.sourceName)}${broaden ? ' · <span class="broaden">Beyond your usual</span>' : ''}</div>
+    <div class="card-top"><span class="tag">${esc(a.section)}</span>${broaden ? '<span class="tag tag-quiet">Beyond your usual</span>' : ''}${a.outlets > 1 ? `<span class="outlets">${a.outlets} outlets</span>` : ''}</div>
     <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
-    ${a.standfirst ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
+    ${a.standfirst && size !== 'small' ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
     <div class="meta">
-      <span>${ago(a.published)}${a.readingMinutes ? ` · ${a.readingMinutes} min read` : a.hasBody ? '' : ' · at source'}${a.outlets > 1 ? ` · ${a.outlets} outlets` : ''}</span>
+      <span>${esc(meta)}</span>
       <span class="card-actions">
         <button class="why" data-why="${why}" aria-label="Why this story?" title="Why this story?">Why?</button>
         <button class="less" data-less="${a.id}" aria-label="Show less like this" title="Less like this">Less</button>
@@ -183,42 +193,58 @@ function card(a, { size = 'normal', broaden = false, read } = {}) {
 }
 
 // ---------------------------------------------------------------- views
-function frontPage() {
+function ranked() {
   const read = readIds();
   const arts = visible().map(a => ({ a, s: score(a, read), aff: affinity(a) }));
   arts.sort((x, y) => y.s - x.s);
+  return { read, arts };
+}
+
+function frontPage() {
+  const { read, arts } = ranked();
   const used = new Set();
   const take = (list, n) => { const out = []; for (const x of list) { if (out.length >= n) break; if (!used.has(x.a.id)) { used.add(x.a.id); out.push(x.a); } } return out; };
 
-  const lead = take(arts.filter(x => !read.has(x.a.id)), 1)[0] || take(arts, 1)[0];
+  const unread = arts.filter(x => !read.has(x.a.id));
+  const brief = unread.slice(0, 5).map(x => x.a);
+  const lead = take(unread, 1)[0] || take(arts, 1)[0];
   const top = take(arts, 4);
   // About 20% of the page: important stories you would not normally pick.
   const broadenPool = [...arts].filter(x => x.aff <= 0.05).sort((x, y) => y.a.importance - x.a.importance);
-  const broaden = take(broadenPool, 6);
-  const sections = state.edition.sections.map(s => ({ s, items: take(arts.filter(x => x.a.section === s), 3) })).filter(x => x.items.length);
+  const broaden = take(broadenPool, 4);
+  const sections = state.edition.sections.map(s => ({ s, items: take(arts.filter(x => x.a.section === s), 4) })).filter(x => x.items.length);
 
   if (!lead) { main.innerHTML = '<p class="empty">No stories in this edition yet.</p>'; return; }
   main.innerHTML = `
-    <section class="front-top">
-      <div class="lead">${card(lead, { size: 'lead', read })}</div>
-      <div class="top-list">${top.map(a => card(a, { size: 'small', read })).join('')}</div>
-      ${broaden.length ? `<div class="broaden-box" role="region" aria-labelledby="bh"><h2 id="bh" class="section-head">${isNew() ? 'Also important today' : 'Beyond your usual reading'}</h2>
-        <div class="grid-3">${broaden.map(a => card(a, { size: 'small', broaden: true, read })).join('')}</div></div>` : ''}
+    <section class="brief" aria-labelledby="briefHead">
+      <div class="brief-head"><h2 id="briefHead">Today in 5 minutes</h2><span>${visible().length} stories today</span></div>
+      <ol>${brief.map(a => `<li data-sec="${SEC_KEY(a.section)}"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></li>`).join('')}</ol>
     </section>
-    <div class="section-grid">
-      ${sections.map(({ s, items }) => `<section class="section-block" aria-labelledby="sh-${s}">
-        <h2 class="section-head" id="sh-${s}"><a href="#/s/${s}">${s}</a></h2>
-        ${items.map((a, i) => card(a, { size: i === 0 ? 'normal' : 'small', read })).join('')}
-      </section>`).join('')}
-    </div>`;
+    <div class="lead-row">
+      ${card(lead, { size: 'lead', read })}
+      <div class="pair">${top.map(a => card(a, { size: 'small', read })).join('')}</div>
+    </div>
+    ${broaden.length ? `<section class="block" aria-labelledby="bh"><h2 class="block-head" id="bh">${isNew() ? 'Also important today' : 'Beyond your usual reading'}</h2>
+      <div class="pair">${broaden.map(a => card(a, { size: 'small', broaden: true, read })).join('')}</div></section>` : ''}
+    ${sections.map(({ s, items }) => `<section class="block" aria-labelledby="sh-${s}">
+      <h2 class="block-head" id="sh-${s}"><a href="#/s/${s}">${s}<span aria-hidden="true"> ›</span></a></h2>
+      <div class="pair">${items.map(a => card(a, { size: 'small', read })).join('')}</div>
+    </section>`).join('')}`;
 }
 
 function sectionPage(name) {
-  const read = readIds();
-  const list = visible().filter(a => a.section === name).map(a => ({ a, s: score(a, read) })).sort((x, y) => y.s - x.s);
+  const { read, arts } = ranked();
+  const list = arts.filter(x => x.a.section === name);
   main.innerHTML = `<h2 class="page-head">${esc(name)}</h2>
-    ${list.length ? `<div class="section-list">${list.map((x, i) => card(x.a, { size: i === 0 ? 'lead' : 'normal', read })).join('')}</div>`
+    ${list.length ? `${card(list[0].a, { size: 'lead', read })}<div class="pair">${list.slice(1).map(x => card(x.a, { size: 'small', read })).join('')}</div>`
       : '<p class="empty">Nothing in this section in the current edition.</p>'}`;
+}
+
+function sectionsIndex() {
+  const counts = {};
+  visible().forEach(a => { counts[a.section] = (counts[a.section] || 0) + 1; });
+  main.innerHTML = `<h2 class="page-head">Sections</h2>
+    <div class="pair">${state.edition.sections.map(s => `<a class="section-tile" data-sec="${SEC_KEY(s)}" href="#/s/${s}"><span class="tile-name">${s}</span><span class="tile-count">${counts[s] || 0} stories</span></a>`).join('')}</div>`;
 }
 
 async function articlePage(id) {
@@ -226,8 +252,8 @@ async function articlePage(id) {
   if (!a) { main.innerHTML = '<p class="empty">That story is no longer in the current edition. <a href="#/">Back to the front page</a></p>'; return; }
   learn(a, 1, 'open');
   const why = reasons(a, affinity(a) <= 0.05 && a.importance > 0.5);
-  main.innerHTML = `<article class="story" lang="${a.lang}">
-    <div class="kicker">${esc(a.section)} · ${esc(a.sourceName)}</div>
+  main.innerHTML = `<a class="back" href="#/" data-back>‹ Back</a><article class="story" lang="${a.lang}" data-sec="${SEC_KEY(a.section)}">
+    <div class="card-top"><span class="tag">${esc(a.section)}</span><span class="outlets">${esc(a.sourceName)}</span></div>
     <h2 class="story-title">${esc(a.title)}</h2>
     ${a.standfirst ? `<p class="story-standfirst">${esc(a.standfirst)}</p>` : ''}
     <div class="story-meta">${a.byline ? `<span>${esc(a.byline)}</span>` : ''}<span>${new Date(a.published).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>${a.readingMinutes ? `<span>${a.readingMinutes} min read</span>` : ''}</div>
@@ -372,6 +398,8 @@ function settingsPage() {
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400); }
 
 document.addEventListener('click', ev => {
+  const back = ev.target.closest('[data-back]');
+  if (back) { ev.preventDefault(); history.length > 1 ? history.back() : (location.hash = '#/'); return; }
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.why) {
     const open = b.closest('.card').querySelector('.why-pop');
@@ -388,6 +416,12 @@ document.addEventListener('click', ev => {
   }
 });
 
+$('#themeBtn').addEventListener('click', () => {
+  state.prefs.theme = darkNow() ? 'light' : 'dark';
+  applyPrefs(); savePrefs(); if (state.edition) renderChrome();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => state.edition && renderChrome());
+
 // Card pictures that fail to load are simply left out.
 document.addEventListener('error', ev => { if (ev.target.matches?.('img.card-img')) ev.target.remove(); }, true);
 
@@ -399,6 +433,7 @@ async function route() {
   if (h.startsWith('#/a/')) await articlePage(h.slice(4));
   else if (h.startsWith('#/s/')) sectionPage(decodeURIComponent(h.slice(4)));
   else if (h === '#/settings') settingsPage();
+  else if (h === '#/sections') sectionsIndex();
   else frontPage();
   if (!h.startsWith('#/a/')) main.focus({ preventScroll: true });
 }

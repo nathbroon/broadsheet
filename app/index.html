@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Broadsheet</title>
   <meta name="description" content="A personal newspaper from reputable, free-to-read sources.">
-  <meta name="theme-color" content="#f7f4ec" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F2F1EE" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101215" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -14,21 +14,31 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/newsreader-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead" id="masthead">
-    <div class="masthead-top">
-      <span class="dateline" id="dateline"></span>
-      <a class="settings-link" href="#/settings" aria-label="Settings">Settings</a>
+  <header class="top" id="top">
+    <div class="top-row">
+      <div class="greet">
+        <span class="dateline" id="dateline"></span>
+        <span class="hello" id="hello">Broadsheet</span>
+      </div>
+      <div class="top-actions">
+        <button class="round" id="themeBtn" aria-label="Switch between day and night"></button>
+      </div>
     </div>
-    <h1 class="title"><a href="#/">Broadsheet</a></h1>
-    <div class="edition-line" id="editionLine"></div>
-    <nav class="sections" id="sectionNav" aria-label="Sections"></nav>
+    <nav class="chips" id="sectionNav" aria-label="Sections"></nav>
   </header>
   <main id="main" tabindex="-1"><p class="loading">Fetching today’s edition…</p></main>
   <footer class="colophon" id="colophon"></footer>
+  <nav class="dock" aria-label="App">
+    <a href="#/" data-tab="today">Today</a>
+    <a href="#/sections" data-tab="sections">Sections</a>
+    <a href="#/settings" data-tab="you">You</a>
+  </nav>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="app.js" type="module"></script>
 </body>
