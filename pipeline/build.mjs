@@ -334,7 +334,7 @@ async function main() {
   // Bodies: full-text sources clean the supplied HTML; extract sources fetch the page
   // (only the lead item of each cluster, and cached across runs).
   const leads = clusters.map(c => c[0]);
-  let extracted = 0, failed = 0;
+  let extracted = 0, failed = 0; const failures = {};
   await pool(leads, 4, async it => {
     const src = byId[it.source];
     try {
@@ -349,7 +349,7 @@ async function main() {
           cache[it.url] = { ...r, at: Date.now() };
         }
       }
-    } catch (e) { failed++; it.body = null; }
+    } catch (e) { failed++; it.body = null; (failures[it.source] ||= []).push(e.message); }
     delete it.fullHtml;
   });
 
@@ -396,6 +396,13 @@ async function main() {
   await fs.mkdir(path.dirname(CACHE_FILE), { recursive: true });
   await fs.writeFile(CACHE_FILE, JSON.stringify(cache));
 
+  console.log('\nFull text by source (lead stories only):');
+  for (const src of config.sources) {
+    const mine = articles.filter(a => a.source === src.id);
+    const f = failures[src.id] || [];
+    const reasons = [...new Set(f)].slice(0, 3).join(' | ');
+    console.log(`  ${src.name.padEnd(20)} ${String(mine.filter(a => a.hasBody).length).padStart(3)}/${String(mine.length).padEnd(3)} with text${f.length ? `  (${f.length} failed: ${reasons})` : ''}`);
+  }
   console.log(`\n${articles.length} stories from ${all.length} items; ${extracted} newly extracted, ${failed} failed; ${((Date.now() - started) / 1000).toFixed(1)}s`);
 }
 
