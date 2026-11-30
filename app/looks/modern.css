@@ -135,3 +135,26 @@ code { font-size: .85em; background: var(--bg); padding: 0 .3em; border-radius: 
 .format.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .format-name { font-weight: 700; font-size: .95rem; }
 .format-blurb { font-size: .78rem; color: var(--muted); line-height: 1.35; }
+
+/* refresh, weather strip, reading furniture */
+.refresh { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.refresh:hover { color: var(--ink); }
+.wx-hours { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; margin-top: 10px; }
+.wx-hours span { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .72rem; color: var(--muted); }
+.wx-hours small { font-size: .68rem; }
+.wx-hours b { font-weight: 600; color: var(--ink); font-size: .8rem; }
+.wx-hours em { font-style: normal; font-size: .64rem; color: var(--accent); min-height: 1em; }
+.wx-hours svg { color: var(--ink); }
+.row input[type=text] { font: inherit; padding: .5rem .7rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 12px; min-height: 44px; font-size: 16px; flex: 1; min-width: 10rem; }
+.row input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
+.story-meta { align-items: center; }
+.tools { margin-left: auto; display: inline-flex; gap: 2px; }
+.tools button { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; font-weight: 600; font-size: .8rem; min-width: 38px; min-height: 34px; cursor: pointer; color: var(--ink); }
+.story-body .hero { margin-top: 0; }
+.up-next { display: flex; flex-direction: column; gap: 4px; margin-top: 1.6rem; padding: 16px; border-radius: 14px; background: var(--tint, var(--card)); text-decoration: none; }
+.up-next .un-label { font-size: .72rem; font-weight: 600; color: var(--accent); }
+.up-next strong { font-family: var(--head); font-size: 1.15rem; line-height: 1.2; }
+.up-next .un-meta { font-size: .75rem; color: var(--muted); }
+.up-next:hover strong { text-decoration: underline; }
+.progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 7; pointer-events: none; }
+.progress i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 0 2px 2px 0; }

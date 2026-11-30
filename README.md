@@ -14,6 +14,12 @@ A personal newspaper: reputable, free-to-read sources laid out like a front page
 - **`app/`** is the reader: a newspaper layout, an article view, settings, and offline reading through a service worker.
 - **Learning** happens only in your browser (IndexedDB). It uses opens, time spent reading, scroll depth, and the More/Less buttons, weighted by section, source and topic keywords. About 20% of the front page is kept for important stories outside your usual reading. Settings shows everything it has learned and can reset it.
 
+## Formats and extras
+
+- Four formats, chosen in Settings: **Victorian**, **Briefing**, **Signal** and **River**, each with day and night modes.
+- Front-page weather from [Open-Meteo](https://open-meteo.com) (no key needed). It defaults to Aarhus, and you can pick a town or use your location in Settings.
+- Articles have a reading-progress bar, quick text-size buttons, the story's lead picture, and an "Up next" suggestion. Tap the update time in the header to check for a newer edition.
+
 ## Setup (one-off)
 
 1. Repository **Settings → Pages → Source: GitHub Actions**.

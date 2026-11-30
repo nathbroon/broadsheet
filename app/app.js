@@ -1,3 +1,4 @@
+import { getWeather, findPlace, wxIcon, WX_DEFAULT } from './weather.js';
 // Broadsheet — a personal newspaper. Everything it learns stays in this browser (IndexedDB).
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -196,34 +197,48 @@ function plan({ top: nTop = 4, broaden: nB = 4, perSection = 4 } = {}) {
   return { ...r, brief, lead, top, broaden, sections };
 }
 
+// ---------------------------------------------------------------- weather glue
+const wxLoc = () => state.prefs.weatherLoc || WX_DEFAULT;
+const wxSlot = () => state.prefs.weatherOff ? '' : `<div id="wx" class="wx-slot">${state.wx ? L().weather(state.wx) : ''}</div>`;
+async function refreshWeather(force = false) {
+  if (state.prefs.weatherOff) return;
+  const wx = await getWeather(wxLoc(), { force });
+  if (!wx) return;
+  state.wx = wx;
+  const el = document.getElementById('wx');
+  if (el) el.innerHTML = L().weather(wx);
+}
+const hoursStrip = wx => `<div class="wx-hours" aria-label="Next hours">${wx.hours.map(h => `<span><small>${h.time}</small>${wxIcon(h.kind, 18)}<b>${h.temp}°</b>${h.p >= 30 ? `<em>${h.p}%</em>` : '<em></em>'}</span>`).join('')}</div>`;
+const refreshBtn = (text, cls = 'refresh') => `<button class="${cls}" data-refresh title="Check for a newer edition">${text}</button>`;
+
 // ---------------------------------------------------------------- formats
 const LOOKS = {
   victorian: {
-    name: 'Victorian', blurb: 'A 19th-century broadsheet: blackletter masthead, ruled columns, gaslight at night.',
-    css: ['looks/victorian.css'], back: '← Return to the Front Page', dock: ['Front Page', 'Sections', 'The Reader'],
+    name: 'Victorian', blurb: 'A Victorian broadsheet, tidied for a phone: blackletter masthead, ruled columns, gaslight at night.',
+    css: ['looks/victorian.css'], back: '← Front Page', dock: ['Front Page', 'Sections', 'The Reader'],
     label: s => VICTORIAN[s] || s, empty: 'No intelligence has arrived for this edition.',
     header(e) {
-      const now = new Date(); const gen = new Date(e.generated);
+      const now = new Date(); const gen = new Date(e.generated); const r = routeNow();
       const date = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-      const r = routeNow();
       return `<header class="masthead">
         <div class="ears">
-          <div class="ear"><span>${editionName(gen)} Edition</span><span>Printed at ${fmtTime(gen)}</span></div>
+          <div class="ear"><span>No. ${dayOfYear(now)} · Vol. ${ORD[now.getFullYear() - 2025] || 'I'}</span><span>Price: Gratis</span></div>
           <h1 class="title"><a href="#/">The Broadsheet</a></h1>
-          <div class="ear ear-right"><span>Price: Gratis</span><span>${visible().length} Articles</span></div>
+          <div class="ear ear-right"><span>${visible().filter(a => a.hasBody).length} Articles</span><span>${e.sources.filter(s => s.count).length} Papers</span></div>
         </div>
-        <div class="dateline"><span>No. ${dayOfYear(now)}</span><span>${esc(date)}</span><span>Vol. ${ORD[now.getFullYear() - 2025] || 'I'}</span></div>
+        <div class="dateline">${refreshBtn(`<span class="dl-wide">${editionName(gen)} Ed. · </span>${fmtTime(gen)} ↻`, 'dl-btn')}<span class="dl-date">${esc(date)}</span>
+          <button class="lamp" data-theme-toggle aria-label="Switch between day and night">${darkNow() ? 'Daylight' : 'Gaslight'}</button></div>
         <nav class="sections" aria-label="Sections">${[`<a href="#/" ${r === '#/' ? 'aria-current="page"' : ''}>Front Page</a>`,
-          ...e.sections.map(s => `<a href="#/s/${s}" ${r === `#/s/${s}` ? 'aria-current="page"' : ''}>${s}</a>`)].join('<span aria-hidden="true">·</span>')}</nav>
-        <button class="lamp" data-theme-toggle aria-label="Switch between day and night">${darkNow() ? 'Daylight' : 'Gaslight'}</button>
+          ...e.sections.map(s => `<a href="#/s/${s}" ${r === `#/s/${s}` ? 'aria-current="page"' : ''}>${s}</a>`)].join('')}</nav>
       </header>`;
     },
     colophon: live => `<p>Intelligence gathered from ${live}. Every article links to its original; the text belongs to its publisher.</p><p>Printed and published by Nathan Brown, Croftware.</p>`,
+    weather: wx => `<p class="wx-line"><span class="wx-label">The Weather.</span>—${esc(wx.name)}: ${esc(wx.text.toLowerCase())}, ${wx.temp}°${wx.feels !== wx.temp ? ` (feels ${wx.feels}°)` : ''}; high ${wx.hi}°, low ${wx.lo}°. Wind ${wx.windWord}, ${wx.windForce}. ${esc(wx.outlookOld.charAt(0).toUpperCase() + wx.outlookOld.slice(1))}. Sun sets ${wx.sunset}.${wx.stale ? ' <em>(earlier report)</em>' : ''}</p>`,
     card(a, { size = 'normal', broaden = false, read } = {}) {
       const img = size === 'lead' && a.image ? `<img class="engraving" src="${esc(a.image)}" alt="" loading="lazy">` : '';
-      const meta = [a.readingMinutes ? `${a.readingMinutes} min.` : '', ago(a.published), a.outlets > 1 ? `${a.outlets} papers report` : ''].filter(Boolean).join(' · ');
+      const meta = [a.readingMinutes ? `${a.readingMinutes} min.` : '', ago(a.published), a.outlets > 1 ? `${a.outlets} papers` : ''].filter(Boolean).join(' · ');
       return `<article class="item item-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">${img}
-        <div class="kicker">${broaden ? 'Beyond your usual · ' : ''}From ${esc(a.sourceName)}</div>
+        <div class="kicker">${broaden ? '<b>Beyond your usual</b> · ' : ''}${esc(a.sourceName)}</div>
         <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
         ${a.standfirst && size !== 'small' ? `<p class="deck" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
         <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div></article>`;
@@ -231,32 +246,32 @@ const LOOKS = {
     telegraph(list, n = 12) {
       if (!list.length) return '';
       return `<section class="col-section telegraph" aria-label="Headlines from other papers"><h2 class="section-head">By Electric Telegraph</h2>
-        <p class="tg-note">Headlines only — these papers do not furnish their full text. Each opens at the source.</p>
-        <ul>${list.slice(0, n).map(a => `<li>${linkOut(a)} <span>— ${esc(a.sourceName)}, ${ago(a.published)}</span></li>`).join('')}</ul></section>`;
+        <p class="tg-note">Headlines only; each opens at the source.</p>
+        <ul>${list.slice(0, n).map(a => `<li>${linkOut(a)} <span>${esc(a.sourceName)}, ${ago(a.published)}</span></li>`).join('')}</ul></section>`;
     },
     front() {
-      const p = plan(); const L = this; const read = p.read;
+      const p = plan({ top: 4, broaden: 4, perSection: 4 }); const L = this; const read = p.read;
       if (!p.lead) return `<p class="empty">${L.empty}</p>`;
-      return `<div class="front">
+      return `${wxSlot()}
+        <div class="front">
           <div class="lead-col">${L.card(p.lead, { size: 'lead', read })}</div>
           <aside class="summary" aria-labelledby="sumHead"><h2 id="sumHead">Summary of the News</h2>
-            <ol>${p.brief.map(a => `<li><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a> <span>— ${esc(a.sourceName)}</span></li>`).join('')}</ol></aside>
+            <ol>${p.brief.map(a => `<li><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a> <span>${esc(a.sourceName)}</span></li>`).join('')}</ol></aside>
         </div>
-        <div class="ornament" aria-hidden="true">❧</div>
         <div class="columns">
-          <section class="col-section">${p.top.map(a => L.card(a, { read })).join('<hr>')}</section>
+          <section class="col-section">${p.top.map(a => L.card(a, { read })).join('')}</section>
           ${p.broaden.length ? `<section class="col-section" aria-label="Beyond your usual reading"><h2 class="section-head">${isNew() ? 'Also of Note' : 'Miscellaneous Intelligence'}</h2>
-            ${p.broaden.map(a => L.card(a, { size: 'small', broaden: true, read })).join('<hr>')}</section>` : ''}
+            ${p.broaden.map(a => L.card(a, { size: 'small', broaden: true, read })).join('')}</section>` : ''}
+          ${p.sections.map(({ s, items }) => `<section class="col-section"><h2 class="section-head"><a href="#/s/${s}">${esc(L.label(s))}</a></h2>${items.map(a => L.card(a, { size: 'small', read })).join('')}</section>`).join('')}
           ${L.telegraph(p.wires)}
-          ${p.sections.map(({ s, items }) => `<section class="col-section"><h2 class="section-head"><a href="#/s/${s}">${esc(L.label(s))}</a></h2>${items.map(a => L.card(a, { size: 'small', read })).join('<hr>')}</section>`).join('')}
         </div>`;
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
       const list = arts.filter(x => x.a.section === name); const sw = wires.filter(a => a.section === name);
       return `<h2 class="page-head">${esc(L.label(name))}</h2>
-        ${list.length ? `<div class="lead-col solo">${L.card(list[0].a, { size: 'lead', read })}</div><div class="ornament" aria-hidden="true">❧</div>
-          <div class="columns">${list.slice(1).map(x => `<section class="col-section">${L.card(x.a, { read })}</section>`).join('')}${L.telegraph(sw, 20)}</div>`
+        ${list.length ? `<div class="lead-col solo">${L.card(list[0].a, { size: 'lead', read })}</div>
+          <div class="columns">${list.slice(1).map(x => L.card(x.a, { read })).join('')}${L.telegraph(sw, 20)}</div>`
           : sw.length ? `<div class="columns">${L.telegraph(sw, 20)}</div>` : '<p class="empty">Nothing in this department in the present edition.</p>'}`;
     },
     index(counts) {
@@ -265,18 +280,21 @@ const LOOKS = {
   },
 
   briefing: {
-    name: 'Briefing', blurb: 'Calm magazine cards, a colour per section, a five-minute summary at the top.',
+    name: 'Briefing', blurb: 'Calm magazine cards with a colour per section, today’s weather and a five-minute summary.',
     css: ['looks/modern.css', 'looks/briefing.css'], back: '‹ Back', dock: ['Today', 'Sections', 'You'],
     label: s => s, empty: 'No stories in this edition yet.',
     header(e) {
       const now = new Date(); const h = now.getHours();
       return `<header class="top"><div class="top-row"><div class="greet">
-          <span class="dateline">${fmtDate(now)} · updated ${fmtTime(new Date(e.generated))}</span>
+          <span class="dateline">${fmtDate(now)} · ${refreshBtn(`updated ${fmtTime(new Date(e.generated))}`)}</span>
           <span class="hello">${h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}</span></div>
           <button class="icon-btn" data-theme-toggle aria-label="Switch between day and night">${themeIcon()}</button></div>
         ${chipsNav()}</header>`;
     },
     colophon: live => `<p>Stories from ${live}. Every article links to its original; text belongs to its publisher.</p><p>Broadsheet · Nathan Brown, Croftware</p>`,
+    weather: wx => `<div class="wx"><span class="wx-ico">${wxIcon(wx.kind, 40)}</span>
+        <div class="wx-main"><span class="wx-temp">${wx.temp}°</span><span class="wx-text">${esc(wx.text)} · ${esc(wx.name)}</span></div>
+        <div class="wx-side"><span>H ${wx.hi}° · L ${wx.lo}°</span><span>${esc(wx.outlook)}</span></div></div>${hoursStrip(wx)}`,
     card(a, { size = 'normal', broaden = false, read } = {}) {
       const img = size === 'lead' && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
       const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published)].filter(Boolean).join(' · ');
@@ -293,16 +311,15 @@ const LOOKS = {
         <ul>${list.slice(0, n).map(a => `<li>${linkOut(a)} <span>· ${esc(a.sourceName)}, ${ago(a.published)}</span></li>`).join('')}</ul></section>`;
     },
     front() {
-      const p = plan(); const L = this; const read = p.read;
+      const p = plan({ top: 4, broaden: 6, perSection: 6 }); const L = this; const read = p.read;
       if (!p.lead) return `<p class="empty">${L.empty}</p>`;
-      return `<section class="brief" aria-labelledby="briefHead">
-          <div class="brief-head"><h2 id="briefHead">Today in 5 minutes</h2><span>${visible().length} stories today</span></div>
-          <ol>${p.brief.map(a => `<li data-sec="${SEC_KEY(a.section)}"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></li>`).join('')}</ol></section>
+      const row = list => `<div class="swipe">${list.map(a => L.card(a, { size: 'small', read, broaden: p.broaden.includes(a) })).join('')}</div>`;
+      return `<section class="today" aria-label="Today">${wxSlot()}
+          <div class="brief"><div class="brief-head"><h2>In five minutes</h2><span>${visible().filter(a => a.hasBody).length} stories</span></div>
+          <ol>${p.brief.map(a => `<li data-sec="${SEC_KEY(a.section)}"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></li>`).join('')}</ol></div></section>
         <div class="lead-row">${L.card(p.lead, { size: 'lead', read })}<div class="pair">${p.top.map(a => L.card(a, { size: 'small', read })).join('')}</div></div>
-        ${p.broaden.length ? `<section class="block" aria-labelledby="bh"><h2 class="block-head" id="bh">${isNew() ? 'Also important today' : 'Beyond your usual reading'}</h2>
-          <div class="pair">${p.broaden.map(a => L.card(a, { size: 'small', broaden: true, read })).join('')}</div></section>` : ''}
-        ${p.sections.map(({ s, items }) => `<section class="block"><h2 class="block-head"><a href="#/s/${s}">${s}<span aria-hidden="true"> ›</span></a></h2>
-          <div class="pair">${items.map(a => L.card(a, { size: 'small', read })).join('')}</div></section>`).join('')}
+        ${p.broaden.length ? `<section class="block"><h2 class="block-head">${isNew() ? 'Also important today' : 'Beyond your usual reading'}</h2>${row(p.broaden)}</section>` : ''}
+        ${p.sections.map(({ s, items }) => `<section class="block"><h2 class="block-head"><a href="#/s/${s}">${s}<span aria-hidden="true"> ›</span></a></h2>${row(items)}</section>`).join('')}
         ${L.telegraph(p.wires)}`;
     },
     section(name) {
@@ -318,17 +335,18 @@ const LOOKS = {
   },
 
   signal: {
-    name: 'Signal', blurb: 'Crisp Swiss grid; stories ranked and numbered the way Broadsheet ordered them.',
+    name: 'Signal', blurb: 'Crisp Swiss grid: the day ranked and numbered, with the weather as one line of data.',
     css: ['looks/modern.css', 'looks/signal.css'], back: '← Back', dock: ['Today', 'Sections', 'You'],
     label: s => s, empty: 'No stories in this edition yet.',
     header(e) {
       const gen = new Date(e.generated);
       const d = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-      return `<header class="sig-head"><div class="sig-top"><span>${d} · ${editionName(gen)} edition · ${fmtTime(gen)}</span>
+      return `<header class="sig-head"><div class="sig-top"><span>${d} · ${refreshBtn(`${editionName(gen)} edition ${fmtTime(gen)}`)}</span>
           <button class="icon-btn" data-theme-toggle aria-label="Switch between day and night">${themeIcon()}</button></div>
         <h1 class="sig-title"><a href="#/">Broadsheet<span>.</span></a></h1>${chipsNav()}</header>`;
     },
     colophon: live => `<p>Sources: ${live}. Every article links to its original; text belongs to its publisher.</p><p>Broadsheet · Nathan Brown, Croftware</p>`,
+    weather: wx => `<div class="wx-strip">${wxIcon(wx.kind, 22)}<b>${wx.temp}°</b><span>${esc(wx.text)}, ${esc(wx.name)}</span><span>H ${wx.hi}° L ${wx.lo}°</span><span>${esc(wx.outlook)}</span><span>Wind ${wx.wind} km/h ${wx.windDir}</span></div>`,
     card(a, { n, lead = false, broaden = false, read, standfirst = false } = {}) {
       const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published), a.outlets > 1 ? `${a.outlets} outlets` : ''].filter(Boolean).join(' · ');
       const num = String(n).padStart(2, '0');
@@ -343,10 +361,10 @@ const LOOKS = {
     },
     telegraph(list, n = 10) { return LOOKS.briefing.telegraph(list, n); },
     front() {
-      const p = plan({ top: 8, broaden: 3, perSection: 3 }); const L = this; const read = p.read;
+      const p = plan({ top: 7, broaden: 3, perSection: 3 }); const L = this; const read = p.read;
       if (!p.lead) return `<p class="empty">${L.empty}</p>`;
       let i = 1;
-      return `<div class="sig-grid"><div>
+      return `${wxSlot()}<div class="sig-grid"><div>
           ${L.card(p.lead, { n: i++, lead: true, read })}
           ${p.top.map(a => L.card(a, { n: i++, read, standfirst: i <= 4 })).join('')}
         </div><div class="sig-side">
@@ -369,17 +387,21 @@ const LOOKS = {
   },
 
   river: {
-    name: 'River', blurb: 'The day as a live timeline, newest first, with what’s new since you last looked.',
-    css: ['looks/modern.css', 'looks/river.css'], back: '← Back to the river', dock: ['River', 'Topics', 'You'],
+    name: 'River', blurb: 'The day as a live timeline, newest first, starting with the weather right now.',
+    css: ['looks/modern.css', 'looks/river.css'], back: '← River', dock: ['River', 'Topics', 'You'],
     label: s => s, empty: 'Nothing has come down the river yet.',
     header(e) {
       return `<header class="riv-head"><div class="riv-top"><div>
           <h1 class="riv-title"><a href="#/">Broadsheet</a></h1>
-          <span class="riv-live"><i aria-hidden="true"></i>Updated ${fmtTime(new Date(e.generated))} · ${visible().length} stories</span></div>
+          <span class="riv-live"><i aria-hidden="true"></i>${refreshBtn(`Updated ${fmtTime(new Date(e.generated))}`)} · ${visible().filter(a => a.hasBody).length} stories</span></div>
           <button class="icon-btn" data-theme-toggle aria-label="Switch between day and night">${themeIcon()}</button></div>
         ${chipsNav('All')}</header>`;
     },
     colophon: live => `<p>Flowing in from ${live}. Every article links to its original; text belongs to its publisher.</p><p>Broadsheet · Nathan Brown, Croftware</p>`,
+    weather: wx => `<div class="flow now"><span class="time">Now</span><span class="rail" aria-hidden="true"><span class="dot"></span><span class="line"></span></span>
+      <div class="body"><div class="kicker">Weather · ${esc(wx.name)}</div>
+        <p class="wx-head">${wxIcon(wx.kind, 24)}<span>${wx.temp}° and ${esc(wx.text.toLowerCase())}</span></p>
+        <p class="standfirst">${esc(wx.outlook)}. High ${wx.hi}°, low ${wx.lo}°. Wind ${wx.wind} km/h ${wx.windDir}. Sunset ${wx.sunset}.</p>${hoursStrip(wx)}</div></div>`,
     entry(a, { read, since, broaden = false } = {}) {
       const t = new Date(a.published);
       const big = a.importance >= 0.6 || a.outlets >= 3;
@@ -398,7 +420,7 @@ const LOOKS = {
     },
     stream(items, { read, since, broadenIds = new Set() }) {
       const today = new Date().toDateString(); const yest = new Date(Date.now() - 864e5).toDateString();
-      let last = '';
+      let last = new Date().toDateString();
       return items.map(a => {
         const d = new Date(a.published).toDateString();
         const sep = d !== last ? `<div class="day-sep">${d === today ? 'Today' : d === yest ? 'Yesterday' : new Date(a.published).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}</div>` : '';
@@ -415,7 +437,8 @@ const LOOKS = {
       const since = state.lastSeen || 0;
       const fresh = since ? visible().filter(a => a.hasBody && Date.parse(a.published) > since).length : 0;
       return `<div class="stream">
-        ${since ? `<div class="catchup"><span><strong>${fresh} new</strong> since you last looked at ${fmtTime(new Date(since))}</span><button data-caught-up>Mark caught up</button></div>` : ''}
+        ${since && fresh ? `<div class="catchup"><span><strong>${fresh} new</strong> since ${fmtTime(new Date(since))}</span><button data-caught-up>Mark caught up</button></div>` : ''}
+        <div class="day-sep">Today</div>${wxSlot()}
         ${L.stream(pick, { read: p.read, since, broadenIds: new Set(p.broaden.map(a => a.id)) })}
         ${L.telegraph(p.wires)}</div>`;
     },
@@ -476,7 +499,8 @@ async function articlePage(id) {
     <div class="kicker">${esc(L().label(a.section))} · ${esc(a.sourceName)}</div>
     <h2 class="story-title">${esc(a.title)}</h2>
     ${a.standfirst ? `<p class="story-standfirst">${esc(a.standfirst)}</p>` : ''}
-    <div class="story-meta">${a.byline ? `<span>${esc(a.byline)}</span>` : ''}<span>${new Date(a.published).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>${a.readingMinutes ? `<span>${a.readingMinutes} min read</span>` : ''}</div>
+    <div class="story-meta">${a.byline ? `<span>${esc(a.byline)}</span>` : ''}<span>${new Date(a.published).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>${a.readingMinutes ? `<span>${a.readingMinutes} min read</span>` : ''}
+      <span class="tools" role="group" aria-label="Text size"><button data-size="-1" aria-label="Smaller text">A−</button><button data-size="1" aria-label="Larger text">A+</button></span></div>
     <div class="story-body" id="storyBody"><p class="loading">Loading…</p></div>
     <p class="original"><a href="${esc(a.url)}" target="_blank" rel="noopener">Read the original at ${esc(a.sourceName)} ↗</a></p>
     ${a.alsoIn.length ? `<div class="also"><h3>Also covered by</h3><ul>${a.alsoIn.map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}: ${esc(x.title)}</a></li>`).join('')}</ul></div>` : ''}
@@ -485,7 +509,8 @@ async function articlePage(id) {
       <button class="btn" data-more="${a.id}">More like this</button>
       <button class="btn" data-less="${a.id}">Less like this</button>
     </div>
-  </article>`;
+    ${upNext(a)}
+  </article><div class="progress" aria-hidden="true"><i id="progressBar"></i></div>`;
   window.scrollTo(0, 0);
   startReading(a);
 
@@ -516,9 +541,24 @@ async function articlePage(id) {
     bodyEl.innerHTML = body; // already sanitised by the pipeline
     bodyEl.querySelectorAll('a').forEach(l => { l.target = '_blank'; l.rel = 'noopener'; });
     bodyEl.querySelectorAll('img').forEach(img => img.addEventListener('error', () => img.closest('figure')?.remove()));
+    // The story's own lead picture, when the extracted text has none of its own.
+    if (a.image && !bodyEl.querySelector('figure')) {
+      bodyEl.insertAdjacentHTML('afterbegin', `<figure class="hero"><img src="${esc(a.image)}" alt="" loading="lazy"></figure>`);
+      bodyEl.querySelector('.hero img').addEventListener('error', e => e.target.closest('figure').remove());
+    }
   } catch {
     bodyEl.innerHTML = `<p class="notice">Couldn’t load the text (you may be offline). It will be available once this edition has been saved.</p>`;
   }
+}
+
+// The next story worth reading: unread, preferably in the same section.
+function upNext(a) {
+  const { read, arts } = ranked();
+  const pool = arts.filter(x => x.a.id !== a.id && !read.has(x.a.id));
+  const next = (pool.find(x => x.a.section === a.section) || pool[0])?.a;
+  if (!next) return '';
+  return `<a class="up-next" href="#/a/${next.id}"><span class="un-label">Up next · ${esc(L().label(next.section))}</span>
+    <strong lang="${next.lang}">${esc(next.title)}</strong><span class="un-meta">${esc(next.sourceName)}${next.readingMinutes ? ` · ${next.readingMinutes} min` : ''}</span></a>`;
 }
 
 // Reading time and scroll depth, used to learn how much a story was actually read.
@@ -532,6 +572,8 @@ function trackDepth() {
   const rect = el.getBoundingClientRect();
   const d = Math.min(1, Math.max(0, (innerHeight - rect.top) / rect.height));
   if (d > r.depth) r.depth = d;
+  const bar = document.getElementById('progressBar');
+  if (bar) bar.style.width = `${Math.min(100, Math.max(0, (-rect.top) / Math.max(1, rect.height - innerHeight) * 100)).toFixed(1)}%`;
 }
 function finishReading() {
   const r = state.reading; if (!r) return;
@@ -572,6 +614,12 @@ function settingsPage() {
       <div class="formats" role="radiogroup" aria-label="Format">${Object.entries(LOOKS).map(([k, v]) => `<button class="format${k === (p.look in LOOKS ? p.look : 'victorian') ? ' on' : ''}" role="radio" aria-checked="${k === p.look}" data-look="${k}">
         <span class="format-name">${v.name}</span><span class="format-blurb">${v.blurb}</span></button>`).join('')}</div>
     </section>
+    <section><h3>Weather</h3>
+      <label class="row"><input type="checkbox" id="wxOn" ${p.weatherOff ? '' : 'checked'}> Show the weather on the front page</label>
+      <p class="hint">Forecast for <strong id="wxName">${esc(wxLoc().name)}</strong> from Open-Meteo.</p>
+      <div class="row"><input type="text" id="wxCity" placeholder="Another town or city" aria-label="Town or city" autocomplete="off"><button class="btn" id="wxFind">Set</button><button class="btn" id="wxHere">Use my location</button></div>
+      <p class="hint" id="wxStatus"></p>
+    </section>
     <section><h3>Reading</h3>
       <label class="row">Theme
         <select id="theme"><option value="auto">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
@@ -597,6 +645,22 @@ function settingsPage() {
   main.querySelectorAll('[data-look]').forEach(b => b.onclick = () => {
     p.look = b.dataset.look; savePrefs(); applyPrefs(); renderChrome(); settingsPage(); toast(`${LOOKS[p.look].name} format`);
   });
+  const wxStatus = $('#wxStatus');
+  const setLoc = async loc => { p.weatherLoc = loc; savePrefs(); $('#wxName').textContent = loc.name; state.wx = null; wxStatus.textContent = 'Fetching the forecast…';
+    await refreshWeather(true); wxStatus.textContent = state.wx ? `✓ ${state.wx.temp}° and ${state.wx.text.toLowerCase()} in ${loc.name}` : 'Couldn’t reach the forecast service just now.'; };
+  $('#wxOn').onchange = ev => { p.weatherOff = !ev.target.checked; savePrefs(); };
+  $('#wxFind').onclick = async () => {
+    const q = $('#wxCity').value.trim(); if (!q) return;
+    wxStatus.textContent = 'Looking it up…';
+    try { const loc = await findPlace(q); if (!loc) { wxStatus.textContent = `Couldn’t find “${q}”.`; return; } await setLoc({ name: loc.name, lat: loc.lat, lon: loc.lon }); }
+    catch { wxStatus.textContent = 'Couldn’t reach the place search just now.'; }
+  };
+  $('#wxHere').onclick = () => {
+    if (!navigator.geolocation) { wxStatus.textContent = 'This device can’t share its location.'; return; }
+    wxStatus.textContent = 'Asking for your location…';
+    navigator.geolocation.getCurrentPosition(pos => setLoc({ name: 'Your location', lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      () => { wxStatus.textContent = 'Location not shared. You can type a town instead.'; }, { timeout: 10000, maximumAge: 36e5 });
+  };
   $('#theme').value = p.theme;
   $('#theme').onchange = ev => { p.theme = ev.target.value; applyPrefs(); savePrefs(); };
   $('#scale').oninput = ev => { p.scale = +ev.target.value; $('#scaleOut').textContent = `${Math.round(p.scale * 100)}%`; applyPrefs(); savePrefs(); };
@@ -654,12 +718,27 @@ document.addEventListener('click', ev => {
     applyPrefs(); savePrefs(); if (state.edition) renderChrome();
   } else if (ev.target.closest('[data-caught-up]')) {
     markSeen(); route();
+  } else if (ev.target.closest('[data-refresh]')) {
+    refreshAll();
+  } else if (ev.target.closest('[data-size]')) {
+    const d = +ev.target.closest('[data-size]').dataset.size;
+    state.prefs.scale = Math.round(Math.min(1.45, Math.max(0.85, state.prefs.scale + d * 0.05)) * 100) / 100;
+    applyPrefs(); savePrefs(); toast(`Text ${Math.round(state.prefs.scale * 100)}%`);
   }
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => state.edition && renderChrome());
 
 // Card pictures that fail to load are simply left out.
 document.addEventListener('error', ev => { if (ev.target.matches?.('img.engraving, img.card-img')) ev.target.remove(); }, true);
+
+async function refreshAll() {
+  toast('Checking for news…');
+  const before = state.edition?.generated;
+  try { await loadEdition(); } catch { toast('You seem to be offline'); return; }
+  await refreshWeather(true);
+  if (!routeNow().startsWith('#/a/')) route(); else renderChrome();
+  toast(state.edition.generated !== before ? 'New edition' : 'Up to date');
+}
 
 // ---------------------------------------------------------------- routing
 async function route() {
@@ -670,7 +749,7 @@ async function route() {
   else if (h.startsWith('#/s/')) sectionPage(decodeURIComponent(h.slice(4)));
   else if (h === '#/settings') settingsPage();
   else if (h === '#/sections') sectionsIndex();
-  else frontPage();
+  else { frontPage(); refreshWeather(); }
   if (!h.startsWith('#/a/')) main.focus({ preventScroll: true });
 }
 addEventListener('hashchange', route);

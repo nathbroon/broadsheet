@@ -56,3 +56,13 @@
 .stream .telegraph { margin: 10px 0 0 70px; }
 @media (max-width: 420px) { .stream .telegraph { margin-left: 0; } .day-sep { padding-left: 0; } }
 .story > .kicker { background: var(--tint); }
+
+/* the weather is the first thing on the river */
+.flow.now .dot { width: 14px; height: 14px; margin-top: 4px; background: var(--bg); border: 3px solid var(--dotlead); }
+.flow.now .time { color: var(--accent); font-weight: 500; }
+.wx-head { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--head); font-weight: 600; font-size: 1.3rem; line-height: 1.15; }
+.wx-head svg { color: var(--dotlead); flex: none; }
+.flow.now .wx-hours { margin-top: 6px; max-width: 420px; }
+.day-sep { position: sticky; top: 0; z-index: 2; background: linear-gradient(var(--bg) 70%, transparent); }
+.riv-live .refresh { color: var(--muted); }
+.wx-slot:empty { display: none; }

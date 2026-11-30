@@ -55,3 +55,13 @@
 .story > .kicker { background: var(--tint-a); color: var(--accent); }
 .story-title { font-size: clamp(1.9rem, 5.5vw, 2.7rem); letter-spacing: -0.03em; }
 .section-tile { background: var(--card); }
+
+/* weather as one line of data */
+.wx-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: .8rem; color: var(--muted); }
+.wx-strip svg { color: var(--accent); }
+.wx-strip b { font-family: var(--head); font-size: 1.25rem; font-weight: 600; color: var(--ink); margin-left: -8px; }
+.wx-strip span:nth-of-type(1) { color: var(--ink); font-weight: 600; }
+.wx-strip span:nth-of-type(3) { color: var(--accent); font-weight: 600; }
+.sig-top .refresh { color: var(--muted); }
+.rank .standfirst { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rank-lead .standfirst { -webkit-line-clamp: unset; display: block; }
