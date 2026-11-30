@@ -85,10 +85,16 @@ export async function buildExtras({ fetchText, now = new Date() }) {
     const fromBook = [0, 1, 2].map(k => book[((seed * 3 + k) * step) % book.length]).map(([text, by, source]) => ({ text, by, source }));
     let qotd = null;
     const title = `Wikiquote:Quote of the day/${MONTHS[m]} ${d}, ${y}`;
-    try {
-      const j = await get(`https://en.wikiquote.org/w/api.php?action=parse&format=json&prop=text&formatversion=2&page=${encodeURIComponent(title)}`);
-      qotd = parseQotd(j.parse?.text || '');
-    } catch (e) { log.push(`wikiquote ${e.message}`); }
+    // The day's own page first, then the main page that shows it.
+    for (const page of [title, 'Main Page']) {
+      try {
+        const j = await get(`https://en.wikiquote.org/w/api.php?action=parse&format=json&prop=text&formatversion=2&page=${encodeURIComponent(page)}`);
+        const html = j.parse?.text || '';
+        qotd = parseQotd(page === 'Main Page' ? (html.split(/Quote of the day/i)[1] || '') : html);
+        if (qotd) break;
+        log.push(`wikiquote "${page}": ${j.error ? j.error.code : 'no quote found in ' + html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160)}`);
+      } catch (e) { log.push(`wikiquote ${e.message}`); }
+    }
     if (qotd) { qotd.url = `https://en.wikiquote.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`; qotd.wq = true; }
     extras.quotes = (qotd ? [qotd, ...fromBook.filter(q => q.by !== qotd.by)] : fromBook).slice(0, 3);
   });

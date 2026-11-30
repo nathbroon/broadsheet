@@ -491,6 +491,9 @@ async function main() {
   const { extras, log: extrasLog } = await buildExtras({ fetchText }).catch(e => ({ extras: null, log: [`failed: ${e.message}`] }));
   console.log(`\nMiscellany: ${extrasLog.join(' · ')}`);
   if (extras) console.log(`  quotes ${extras.quotes?.length || 0}${extras.quotes?.[0]?.wq ? ' (incl. Wikiquote)' : ''}, most read ${extras.mostread?.length || 0}, on this day ${extras.onthisday?.length || 0}, born ${extras.born?.length || 0}, died ${extras.died?.length || 0}, recent deaths ${extras.deaths?.length || 0}, rates ${extras.markets?.rates.length || 0}, picture ${extras.picture ? 'yes' : 'no'}, featured ${extras.featured ? 'yes' : 'no'}`);
+  if (extras?.deaths) console.log(`  latest deaths: ${extras.deaths.slice(0, 3).map(p => `${p.name}${p.age ? ` (${p.age})` : ''}, ${p.who}`).join(' | ')}`);
+  if (extras?.quotes) console.log(`  quotes: ${extras.quotes.map(q => `${q.text.slice(0, 50)}… — ${q.by}`).join(' | ')}`);
+  console.log(`  Opinion ${articles.filter(a => a.section === 'Opinion').length} (${['leader', 'comment', 'letters'].map(t => `${t} ${articles.filter(a => a.tone === t).length}`).join(', ')}), Obituaries ${articles.filter(a => a.section === 'Obituaries').length}`);
   const edition = {
     generated: new Date().toISOString(), id: idFor(String(Date.now())),
     sections: SECTIONS, sources: status, crypto: cryp ? cryp.meta : null, articles, extras,
