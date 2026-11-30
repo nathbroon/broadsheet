@@ -66,3 +66,13 @@
 .day-sep { position: sticky; top: 0; z-index: 2; background: linear-gradient(var(--bg) 70%, transparent); }
 .riv-live .refresh { color: var(--muted); }
 .wx-slot:empty { display: none; }
+
+/* ---- refinements ---- */
+.flow .body { padding-bottom: 16px; }
+.flow.big .standfirst { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.flow.now .standfirst { font-size: .85rem; }
+.riv-layout { display: grid; gap: 16px; }
+@media (min-width: 1000px) { .riv-layout { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; } .riv-side { position: sticky; top: 12px; } .stream { max-width: none; } }
+.riv-side .telegraph { margin: 0; }
+@media (max-width: 1000px) { .riv-side .telegraph { margin-left: 70px; } }
+@media (max-width: 420px) { .riv-side .telegraph { margin-left: 0; } }

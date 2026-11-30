@@ -87,3 +87,17 @@ main { gap: 18px; }
 .dock { border-radius: 0; } .dock a { border-radius: 0; font-weight: 800; letter-spacing: .04em; }
 .section-tile { border-radius: 0; background: var(--sc); color: var(--sc-ink); } .section-tile .tile-count { color: inherit; opacity: .85; }
 .tile-name { font-family: var(--head); font-weight: 800; font-stretch: 85%; }
+
+/* ---- refinements ---- */
+@media (max-width: 600px) {
+  .sun-cover { padding: 20px 18px 16px; }
+  .sun-cover .card-img { width: calc(100% + 36px); margin: -20px -18px 14px; }
+  .sun-cover .headline { font-size: clamp(2rem, 9vw, 2.8rem); }
+  .sun-cover .standfirst { font-size: 1.05rem; }
+  .sun-wx { padding: 10px 14px; gap: 12px; }
+  .sw-temp { font-size: 2.4rem; }
+  .sw-small { display: none; }
+  .sun-title { font-size: clamp(2rem, 9vw, 3rem); }
+}
+.sun-cover .card-actions button { border-radius: 15px; }
+body.reading .sun-title { font-size: 1.6rem; } body.reading .sun-title span { display: none; }

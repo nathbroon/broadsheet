@@ -65,3 +65,11 @@
 .sig-top .refresh { color: var(--muted); }
 .rank .standfirst { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .rank-lead .standfirst { -webkit-line-clamp: unset; display: block; }
+
+/* ---- refinements ---- */
+.rank { padding: 10px 0; }
+.rank .standfirst { -webkit-line-clamp: 2; }
+.rank-lead { padding: 14px 0 12px; }
+.rank-lead .num { font-size: 2.2rem; }
+@media (max-width: 600px) { .rank-lead .headline { font-size: 1.6rem; } .sig-title { font-size: 1.9rem; } }
+body.reading .sig-title { font-size: 1.4rem; }

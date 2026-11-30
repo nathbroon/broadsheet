@@ -84,3 +84,19 @@ body.reading .deco-mast p, body.reading .sunburst { display: none; }
 .format { border-radius: 0; } .format-name { font-family: var(--head); text-transform: uppercase; letter-spacing: .08em; }
 .dock { border-radius: 0; box-shadow: 0 0 0 2px var(--ink); } .dock a { border-radius: 0; font-family: var(--head); text-transform: uppercase; letter-spacing: .12em; font-weight: 500; }
 .section-tile { border-radius: 0; border: 2px solid var(--ink); background: transparent; } .tile-name { font-family: var(--head); text-transform: uppercase; }
+
+/* ---- refinements ---- */
+@media (max-width: 600px) {
+  .deco-mast { padding: 10px 0 6px; }
+  .deco-mast p { display: none; }
+  .sunburst { width: 360px; height: 360px; bottom: -110%; }
+  .deco-lead .headline { font-size: clamp(1.8rem, 8vw, 2.4rem); }
+  .deco-wx { padding: 6px 10px; gap: 10px; }
+  .dw-label { display: none; }
+  .dw-big { font-size: 1.1rem; }
+  .dw-small { font-size: .78rem; }
+  .late-extra { margin-bottom: 4px; padding: 3px 8px; }
+}
+.deco-wx .dw-ico svg { width: 28px; height: 28px; }
+.card-actions button { border-radius: 0; width: 28px; height: 28px; }
+body.reading .deco-mast { padding: 6px 0 4px; } body.reading .deco-mast p, body.reading .sunburst { display: none; } body.reading .deco-mast h1 { font-size: 1.5rem; }

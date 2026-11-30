@@ -56,3 +56,13 @@ body { max-width: 880px; text-shadow: var(--glow); line-height: 1.5; }
 .dock { border-radius: 0; box-shadow: 0 0 0 1px var(--line); } .dock a { border-radius: 0; font-weight: 700; }
 .toast { border-radius: 0; }
 .section-tile { border-radius: 0; }
+
+/* ---- refinements ---- */
+.wire-banner { font-size: .8rem; }
+.wire-banner b { color: var(--ink); }
+.wire-item { padding: 9px 0 8px; }
+.wire-item .standfirst { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wire-wx p { font-size: .9rem; }
+.card-actions button { border-radius: 0; width: 26px; height: 26px; min-height: 26px; }
+.wire-head .chips { padding-top: 6px; padding-bottom: 6px; }
+.story-meta { border-left: 0; border-right: 0; }

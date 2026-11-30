@@ -85,3 +85,11 @@ main { gap: 10px; padding-top: 8px; }
 .toast { border-radius: 0; background: #0000C8; color: #FFFF00; font-size: 1.1rem; }
 .colophon { color: var(--tt-g); font-size: .9rem; }
 .section-tile { border-radius: 0; }
+
+/* ---- refinements ---- */
+@media (max-width: 480px) { .tt-wide { display: none; } .tt-banner > a { font-size: 2.1rem; } .tt-banner { gap: 8px; padding: 2px 8px; } .tt-go input { width: 2.6em; } }
+.tt-banner { flex-wrap: nowrap; }
+.card-actions button { width: auto; height: 26px; min-height: 26px; border-radius: 0; background: transparent; padding: 0 3px; font-weight: 400; }
+.tt-item { padding: 5px 0 3px; }
+.tt-item .meta { margin-top: 0; }
+body.reading .tt-banner > a { font-size: 1.6rem; transform: none; }

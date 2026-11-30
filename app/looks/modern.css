@@ -158,3 +158,14 @@ code { font-size: .85em; background: var(--bg); padding: 0 .3em; border-radius: 
 .up-next:hover strong { text-decoration: underline; }
 .progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 7; pointer-events: none; }
 .progress i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 0 2px 2px 0; }
+
+/* ---- refinements: compact controls, single-line meta, article top bar ---- */
+.card-actions button { width: 30px; height: 30px; min-height: 30px; padding: 0; border-radius: 15px; font-size: .9rem; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.meta > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 680px; width: 100%; margin: 0 auto; }
+.art-bar .tools { margin-left: 0; }
+.story { margin-top: 0; }
+.story-title { margin-top: 8px; }
+.story-meta { margin-bottom: 16px; }
+body.reading .colophon { display: none; }
+@media (max-width: 600px) { .story { padding-left: 16px; padding-right: 16px; } .story-body { font-size: 1.04rem; } }

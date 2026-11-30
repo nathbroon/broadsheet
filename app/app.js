@@ -170,8 +170,8 @@ const themeIcon = () => darkNow() ? ICON_SUN : ICON_MOON;
 const editionName = d => { const h = d.getHours(); return h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening'; };
 const whyAttr = (a, broaden) => encodeURIComponent(JSON.stringify(reasons(a, broaden)));
 const actions = (a, broaden) => `<span class="card-actions">
-  <button class="why" data-why="${whyAttr(a, broaden)}" aria-label="Why this story?">Why?</button>
-  <button class="less" data-less="${a.id}" aria-label="Show less like this">Less</button></span>`;
+  <button class="why" data-why="${whyAttr(a, broaden)}" aria-label="Why this story?" title="Why this story?">?</button>
+  <button class="less" data-less="${a.id}" aria-label="Show less like this" title="Less like this">−</button></span>`;
 const routeNow = () => location.hash || '#/';
 const chipsNav = (front = 'For you') => { const r = routeNow(); return `<nav class="chips" aria-label="Sections"><a href="#/" class="chip" ${r === '#/' ? 'aria-current="page"' : ''}>${front}</a>${
   state.edition.sections.map(s => `<a href="#/s/${s}" class="chip" ${r === `#/s/${s}` ? 'aria-current="page"' : ''}>${s}</a>`).join('')}</nav>`; };
@@ -190,8 +190,8 @@ function plan({ top: nTop = 4, broaden: nB = 4, perSection = 4 } = {}) {
   const r = ranked(); const used = new Set();
   const take = (list, n) => { const out = []; for (const x of list) { if (out.length >= n) break; if (!used.has(x.a.id)) { used.add(x.a.id); out.push(x.a); } } return out; };
   const unread = r.arts.filter(x => !r.read.has(x.a.id));
-  const brief = unread.slice(0, 5).map(x => x.a);
   const lead = take(unread, 1)[0] || take(r.arts, 1)[0];
+  const brief = unread.filter(x => x.a !== lead).slice(0, 5).map(x => x.a);
   const top = take(r.arts, nTop);
   const broaden = take([...r.arts].filter(x => x.aff <= 0.05).sort((x, y) => y.a.importance - x.a.importance), nB);
   const sections = state.edition.sections.map(s => ({ s, items: take(r.arts.filter(x => x.a.section === s), perSection) })).filter(x => x.items.length);
@@ -239,6 +239,7 @@ document.addEventListener('submit', ev => {
 // Wire service helpers
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const wireStamp = d => `${String(d.getDate()).padStart(2, '0')}-${MONTHS[d.getMonth()]}-${String(d.getFullYear()).slice(2)} ${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+const wireTime = d => d.toDateString() === new Date().toDateString() ? `${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}` : wireStamp(d);
 const wireSlug = a => `BC-${a.section.toUpperCase()}-${(a.keywords || []).slice(0, 2).join('-').toUpperCase() || 'NEWS'}`;
 
 // ---------------------------------------------------------------- formats
@@ -466,11 +467,11 @@ const LOOKS = {
       pick.sort((x, y) => Date.parse(y.published) - Date.parse(x.published));
       const since = state.lastSeen || 0;
       const fresh = since ? visible().filter(a => a.hasBody && Date.parse(a.published) > since).length : 0;
-      return `<div class="stream">
+      return `<div class="riv-layout"><div class="stream">
         ${since && fresh ? `<div class="catchup"><span><strong>${fresh} new</strong> since ${fmtTime(new Date(since))}</span><button data-caught-up>Mark caught up</button></div>` : ''}
         <div class="day-sep">Today</div>${wxSlot()}
-        ${L.stream(pick, { read: p.read, since, broadenIds: new Set(p.broaden.map(a => a.id)) })}
-        ${L.telegraph(p.wires)}</div>`;
+        ${L.stream(pick, { read: p.read, since, broadenIds: new Set(p.broaden.map(a => a.id)) })}</div>
+        <aside class="riv-side">${L.telegraph(p.wires)}</aside></div>`;
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
@@ -543,7 +544,7 @@ const LOOKS = {
       return `<header class="tt-head">
         <div class="tt-row"><span class="tt-p">P${num}</span><span class="tt-name">BROADSHEET</span>
           <span class="tt-date">${new Date().toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }).replace(',', '')}</span><span class="tt-clock" id="ttClock">${new Date().toLocaleTimeString('en-GB')}</span></div>
-        <div class="tt-banner"><a href="#/">NEWS</a><span>${refreshBtn(`UPDATED ${fmtTime(new Date(e.generated))}`)}</span>
+        <div class="tt-banner"><a href="#/">NEWS</a><span>${refreshBtn(`<span class="tt-wide">UPDATED </span>${fmtTime(new Date(e.generated))}`)}</span>
           <form class="tt-go" data-ttgo><label>PAGE <input inputmode="numeric" pattern="[0-9]*" maxlength="3" aria-label="Go to page number"></label></form>
           <button class="tt-btn" data-theme-toggle aria-label="Switch between day and night">${darkNow() ? 'PRINT' : 'SCREEN'}</button></div>
       </header>`;
@@ -600,18 +601,17 @@ const LOOKS = {
     label: s => s.toUpperCase(), empty: 'NO TRAFFIC ON THE WIRE.',
     header(e) {
       const gen = new Date(e.generated);
-      return `<header class="wire-head"><pre class="wire-banner">BROADSHEET NEWS WIRE  ·  PRIORITY FEED
-${refreshBtn(`TRANSMITTED ${wireStamp(gen)}`)}  ·  ${visible().filter(a => a.hasBody).length} ITEMS  ·  <button class="wire-btn" data-theme-toggle aria-label="Switch between day and night">${darkNow() ? '[PAPER]' : '[TERMINAL]'}</button></pre>
+      return `<header class="wire-head"><pre class="wire-banner"><b>BROADSHEET NEWS WIRE</b> ${refreshBtn(`TX ${wireStamp(gen)}`)} · ${visible().filter(a => a.hasBody).length} ITEMS <button class="wire-btn" data-theme-toggle aria-label="Switch between day and night">${darkNow() ? '[PAPER]' : '[TERMINAL]'}</button></pre>
         ${chipsNav('ALL DESKS').replace(/>([A-Za-z]+)<\/a>/g, (m, w) => `>${w.toUpperCase()}</a>`)}</header>`;
     },
     colophon: live => `<p>-- FEEDS: ${live.toUpperCase()} --</p><p>-- BROADSHEET / NATHAN BROWN, CROFTWARE -- END OF TRANSMISSION --</p>`,
-    weather: wx => `<article class="wire-item wire-wx"><div class="slug">BC-WEATHER-${esc(wx.name.toUpperCase().replace(/\s+/g, '-'))}  ROUTINE  ${wireStamp(new Date(wx.at))}</div>
+    weather: wx => `<article class="wire-item wire-wx"><div class="slug">BC-WEATHER-${esc(wx.name.toUpperCase().replace(/\s+/g, '-'))}  ROUTINE  ${wireTime(new Date(wx.at))}</div>
       <p><b>^${esc(wx.name.toUpperCase())}: ${wx.temp}C, ${esc(wx.text.toUpperCase())}</b></p>
-      <p>HIGH ${wx.hi}C, LOW ${wx.lo}C. WIND ${wx.windDir} ${wx.wind} KM/H. ${esc(wx.outlook.toUpperCase())}. SUNSET ${wx.sunset}.</p>
-      <p class="wire-hours">${wx.hours.map(h => `${h.time}H ${String(h.temp).padStart(3)}C${h.p >= 30 ? ` ${h.p}%` : ''}`).join('  ')}</p><div class="endmark">-30-</div></article>`,
+      <p>HIGH ${wx.hi}C LOW ${wx.lo}C · WIND ${wx.windDir} ${wx.wind} KM/H · ${esc(wx.outlook.toUpperCase())}</p>
+      <p class="wire-hours">${wx.hours.slice(0, 6).map(h => `${h.time}H ${h.temp}C${h.p >= 30 ? `/${h.p}%` : ''}`).join(' · ')}</p></article>`,
     card(a, { read, priority = 'ROUTINE' } = {}) {
       return `<article class="item wire-item${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">
-        <div class="slug">${esc(wireSlug(a))}  <span class="prio">${priority}</span>  ${wireStamp(new Date(a.published))}</div>
+        <div class="slug">${esc(wireSlug(a))}  <span class="prio">${priority}</span>  ${wireTime(new Date(a.published))}</div>
         <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">^${esc(a.title.toUpperCase())}</a></h3>
         ${a.standfirst ? `<p class="standfirst" lang="${a.lang}">(${esc(a.sourceName.toUpperCase())}) -- ${esc(a.standfirst)}</p>` : ''}
         <div class="meta"><span>${a.readingMinutes ? `${a.readingMinutes} MIN` : ''}${a.outlets > 1 ? ` · ALSO ${a.outlets - 1} OTHER FEED${a.outlets > 2 ? 'S' : ''}` : ''} · MORE</span>${actions(a)}</div></article>`;
@@ -619,7 +619,7 @@ ${refreshBtn(`TRANSMITTED ${wireStamp(gen)}`)}  ·  ${visible().filter(a => a.ha
     telegraph(list, n = 12) {
       if (!list.length) return '';
       return `<section class="telegraph" aria-label="Headline-only traffic"><div class="slug">BC-ADVISORY  HEADLINES ONLY -- FULL COPY AT SOURCE</div>
-        <ul>${list.slice(0, n).map(a => `<li>${linkOut(a)} <span>(${esc(a.sourceName.toUpperCase())}) ${wireStamp(new Date(a.published))}</span></li>`).join('')}</ul><div class="endmark">-30-</div></section>`;
+        <ul>${list.slice(0, n).map(a => `<li>${linkOut(a)} <span>(${esc(a.sourceName.toUpperCase())}) ${wireTime(new Date(a.published))}</span></li>`).join('')}</ul><div class="endmark">-30-</div></section>`;
     },
     front() {
       const p = plan({ top: 30, broaden: 5, perSection: 3 }); const L = this;
@@ -731,12 +731,12 @@ async function articlePage(id) {
   if (!a) { main.innerHTML = '<p class="empty">That story is no longer in the current edition. <a href="#/">Back to the front page</a></p>'; return; }
   learn(a, 1, 'open');
   const why = reasons(a, affinity(a) <= 0.05 && a.importance > 0.5);
-  main.innerHTML = `<a class="back" href="#/" data-back>${esc(L().back)}</a><article class="story" lang="${a.lang}" data-sec="${SEC_KEY(a.section)}">
+  main.innerHTML = `<div class="art-bar"><a class="back" href="#/" data-back>${esc(L().back)}</a>
+    <span class="tools" role="group" aria-label="Text size"><button data-size="-1" aria-label="Smaller text">A−</button><button data-size="1" aria-label="Larger text">A+</button></span></div><article class="story" lang="${a.lang}" data-sec="${SEC_KEY(a.section)}">
     <div class="kicker">${esc(L().label(a.section))} · ${esc(a.sourceName)}</div>
     <h2 class="story-title">${esc(a.title)}</h2>
     ${a.standfirst ? `<p class="story-standfirst">${esc(a.standfirst)}</p>` : ''}
-    <div class="story-meta">${a.byline ? `<span>${esc(a.byline)}</span>` : ''}<span>${new Date(a.published).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>${a.readingMinutes ? `<span>${a.readingMinutes} min read</span>` : ''}
-      <span class="tools" role="group" aria-label="Text size"><button data-size="-1" aria-label="Smaller text">A−</button><button data-size="1" aria-label="Larger text">A+</button></span></div>
+    <div class="story-meta">${a.byline ? `<span>${esc(a.byline)}</span>` : ''}<span>${new Date(a.published).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>${a.readingMinutes ? `<span>${a.readingMinutes} min read</span>` : ''}</div>
     <div class="story-body" id="storyBody"><p class="loading">Loading…</p></div>
     <p class="original"><a href="${esc(a.url)}" target="_blank" rel="noopener">Read the original at ${esc(a.sourceName)} ↗</a></p>
     ${a.alsoIn.length ? `<div class="also"><h3>Also covered by</h3><ul>${a.alsoIn.map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}: ${esc(x.title)}</a></li>`).join('')}</ul></div>` : ''}
@@ -776,7 +776,7 @@ async function articlePage(id) {
     if (location.hash !== `#/a/${id}`) return;
     bodyEl.innerHTML = body; // already sanitised by the pipeline
     bodyEl.querySelectorAll('a').forEach(l => { l.target = '_blank'; l.rel = 'noopener'; });
-    bodyEl.querySelectorAll('img').forEach(img => img.addEventListener('error', () => img.closest('figure')?.remove()));
+    bodyEl.querySelectorAll('img').forEach(img => { const drop = () => img.closest('figure')?.remove(); img.addEventListener('error', drop); if (img.complete && !img.naturalWidth) drop(); });
     // The story's own lead picture, when the extracted text has none of its own.
     if (a.image && !bodyEl.querySelector('figure')) {
       bodyEl.insertAdjacentHTML('afterbegin', `<figure class="hero"><img src="${esc(a.image)}" alt="" loading="lazy"></figure>`);

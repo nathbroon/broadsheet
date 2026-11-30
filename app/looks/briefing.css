@@ -85,3 +85,7 @@ body.reading .hello { display: none; }
 @media (min-width: 1000px) { .swipe { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .card .meta { min-height: 28px; }
 .top .refresh { color: var(--muted); }
+
+/* ---- refinements ---- */
+@media (max-width: 600px) { .today .wx-hours { grid-template-columns: repeat(6, minmax(0, 1fr)); } .today .wx-hours span:nth-child(n+7) { display: none; } .brief li { font-size: .88rem; } .brief ol { gap: 6px; } }
+.wx-temp { font-size: 1.8rem; }
