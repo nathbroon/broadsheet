@@ -19,7 +19,8 @@
     (function () {
       var look = 'victorian'; try { look = localStorage.getItem('bs-look') || look; } catch (e) {}
       var css = { victorian: ['looks/victorian.css'], briefing: ['looks/modern.css', 'looks/briefing.css'],
-                  signal: ['looks/modern.css', 'looks/signal.css'], river: ['looks/modern.css', 'looks/river.css'] }[look] || ['looks/victorian.css'];
+                  signal: ['looks/modern.css', 'looks/signal.css'], river: ['looks/modern.css', 'looks/river.css'],
+                  deco: ['looks/modern.css', 'looks/deco.css'], teletext: ['looks/modern.css', 'looks/teletext.css'], wire: ['looks/modern.css', 'looks/wire.css'], sunday: ['looks/modern.css', 'looks/sunday.css'] }[look] || ['looks/victorian.css'];
       document.documentElement.dataset.look = look;
       css.forEach(function (h) { document.write('<link rel="stylesheet" data-look-css href="' + h + '">'); });
     })();

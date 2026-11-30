@@ -16,7 +16,7 @@ A personal newspaper: reputable, free-to-read sources laid out like a front page
 
 ## Formats and extras
 
-- Four formats, chosen in Settings: **Victorian**, **Briefing**, **Signal** and **River**, each with day and night modes.
+- Eight formats, chosen in Settings, each with day and night modes: **Victorian**, **Art Deco**, **Teletext** (jump to stories by page number), **Wire printout**, **Sunday magazine**, **Briefing**, **Signal** and **River**.
 - Front-page weather from [Open-Meteo](https://open-meteo.com) (no key needed). It defaults to Aarhus, and you can pick a town or use your location in Settings.
 - Articles have a reading-progress bar, quick text-size buttons, the story's lead picture, and an "Up next" suggestion. Tap the update time in the header to check for a newer edition.
 

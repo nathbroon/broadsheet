@@ -110,6 +110,7 @@ async function loadEdition() {
   if (!res.ok) throw new Error(`edition ${res.status}`);
   state.edition = await res.json();
   state.byId = Object.fromEntries(state.edition.articles.map(a => [a.id, a]));
+  state.tt = null; // teletext page numbers are per edition
   if (state.edition.crypto?.salt !== state.keyCache?.salt) state.keyCache = null;
   // Prefetch article text in the background so the whole edition is readable offline.
   setTimeout(prefetchEdition, 2500);
@@ -210,6 +211,35 @@ async function refreshWeather(force = false) {
 }
 const hoursStrip = wx => `<div class="wx-hours" aria-label="Next hours">${wx.hours.map(h => `<span><small>${h.time}</small>${wxIcon(h.kind, 18)}<b>${h.temp}°</b>${h.p >= 30 ? `<em>${h.p}%</em>` : '<em></em>'}</span>`).join('')}</div>`;
 const refreshBtn = (text, cls = 'refresh') => `<button class="${cls}" data-refresh title="Check for a newer edition">${text}</button>`;
+
+
+// Teletext page numbers: stories 101–189 in front-page order; sections on fixed pages.
+const TT_SECTIONS = { World: 210, UK: 220, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270 };
+function ttAssign(list) {
+  state.tt ||= { byId: {}, byNum: {}, next: 101 };
+  for (const a of list) {
+    if (state.tt.byId[a.id]) continue;
+    if (state.tt.next > 189) break;
+    state.tt.byId[a.id] = state.tt.next; state.tt.byNum[state.tt.next] = a.id; state.tt.next++;
+  }
+}
+const ttNum = id => state.tt?.byId[id];
+function ttGo(n) {
+  n = parseInt(n, 10);
+  if (state.tt?.byNum[n]) location.hash = `#/a/${state.tt.byNum[n]}`;
+  else { const s = Object.entries(TT_SECTIONS).find(([, v]) => v === n); if (s) location.hash = `#/s/${s[0]}`;
+    else if (n === 199) location.hash = '#/sections'; else if (n === 800) location.hash = '#/settings';
+    else { location.hash = '#/'; if (n === 400) setTimeout(() => document.getElementById('wx')?.scrollIntoView({ block: 'center' }), 50); else if (n !== 100) toast(`P${n} NOT IN TRANSMISSION`); } }
+}
+setInterval(() => { const c = document.getElementById('ttClock'); if (c) c.textContent = new Date().toLocaleTimeString('en-GB'); }, 1000);
+document.addEventListener('submit', ev => {
+  if (!ev.target.matches('[data-ttgo]')) return;
+  ev.preventDefault(); const inp = ev.target.querySelector('input'); ttGo(inp.value); inp.value = ''; inp.blur();
+});
+// Wire service helpers
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const wireStamp = d => `${String(d.getDate()).padStart(2, '0')}-${MONTHS[d.getMonth()]}-${String(d.getFullYear()).slice(2)} ${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+const wireSlug = a => `BC-${a.section.toUpperCase()}-${(a.keywords || []).slice(0, 2).join('-').toUpperCase() || 'NEWS'}`;
 
 // ---------------------------------------------------------------- formats
 const LOOKS = {
@@ -451,6 +481,212 @@ const LOOKS = {
     },
     index(counts) { return LOOKS.briefing.index.call(this, counts).replace('>Sections<', '>Topics<'); },
   },
+  deco: {
+    name: 'Art Deco', blurb: 'A 1920s–30s tabloid: tall condensed headlines, black and red ink, sunburst ornaments. Gold on black at night.',
+    css: ['looks/modern.css', 'looks/deco.css'], back: '◂ Front Page', dock: ['Front Page', 'Sections', 'Reader'],
+    label: s => s, empty: 'No news has come in for this edition.',
+    header(e) {
+      const now = new Date(); const gen = new Date(e.generated);
+      const date = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase();
+      return `<header class="deco-head">
+        <div class="deco-bar"><span>${refreshBtn(`${editionName(gen).toUpperCase()} EDITION · ${fmtTime(gen)}`)}</span><span>${esc(date)}</span>
+          <button class="deco-lamp" data-theme-toggle aria-label="Switch between day and night">${darkNow() ? 'DAY' : 'NIGHT'}</button></div>
+        <div class="deco-mast"><span class="sunburst" aria-hidden="true"></span><h1><a href="#/">The Broadsheet</a></h1><p>Late Extra · All the news worth reading</p></div>
+        ${chipsNav('Front Page')}</header>`;
+    },
+    colophon: live => `<p>News gathered from ${live}. Every article links to its original; text belongs to its publisher.</p><p>Published by Nathan Brown, Croftware.</p>`,
+    weather: wx => `<div class="deco-wx"><span class="dw-ico">${wxIcon(wx.kind, 34)}</span><div><span class="dw-label">Weather · ${esc(wx.name)}</span>
+      <span class="dw-big">${wx.temp}° ${esc(wx.text.toUpperCase())}</span><span class="dw-small">High ${wx.hi}° · Low ${wx.lo}° · ${esc(wx.outlook)} · Wind ${wx.wind} km/h ${wx.windDir}</span></div></div>`,
+    card(a, { size = 'normal', broaden = false, read } = {}) {
+      const img = size === 'lead' && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
+      const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published)].filter(Boolean).join(' · ');
+      return `<article class="item deco-item deco-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">${size === 'lead' ? '<span class="late-extra">Late Extra</span>' : ''}${img}
+        <div class="kicker">${esc(a.section)}${broaden ? ' · <b>Something different</b>' : ''}${a.outlets > 2 ? ` · ${a.outlets} papers` : ''}</div>
+        <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
+        ${a.standfirst && size !== 'small' ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
+        <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div></article>`;
+    },
+    telegraph(list, n = 10) {
+      if (!list.length) return '';
+      return `<section class="telegraph" aria-label="Cables"><h2 class="tg-head">Cables Received</h2><p class="tg-note">Headlines only; each opens at the source.</p>
+        <ul>${list.slice(0, n).map(a => `<li>${linkOut(a)} <span>· ${esc(a.sourceName)}, ${ago(a.published)}</span></li>`).join('')}</ul></section>`;
+    },
+    front() {
+      const p = plan({ top: 3, broaden: 3, perSection: 3 }); const L = this; const read = p.read;
+      if (!p.lead) return `<p class="empty">${L.empty}</p>`;
+      return `${wxSlot()}
+        <div class="deco-lead">${L.card(p.lead, { size: 'lead', read })}
+          <aside class="deco-brief"><h2>In Brief</h2><ol>${p.brief.map(a => `<li><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></li>`).join('')}</ol></aside></div>
+        <div class="chevrons" aria-hidden="true"></div>
+        <div class="deco-grid">${p.top.map(a => L.card(a, { read })).join('')}</div>
+        ${p.broaden.length ? `<section class="deco-block"><h2 class="deco-sec">${isNew() ? 'Also Today' : 'Something Different'}</h2><div class="deco-grid">${p.broaden.map(a => L.card(a, { size: 'small', broaden: true, read })).join('')}</div></section>` : ''}
+        ${p.sections.map(({ s, items }) => `<section class="deco-block"><h2 class="deco-sec"><a href="#/s/${s}">${esc(s)}</a></h2><div class="deco-grid">${items.map(a => L.card(a, { size: 'small', read })).join('')}</div></section>`).join('')}
+        ${L.telegraph(p.wires)}`;
+    },
+    section(name) {
+      const { read, arts, wires } = ranked(); const L = this;
+      const list = arts.filter(x => x.a.section === name); const sw = wires.filter(a => a.section === name);
+      return `<h2 class="page-head">${esc(name)}</h2>${list.length ? L.card(list[0].a, { size: 'lead', read }) : ''}
+        <div class="deco-grid">${list.slice(1).map(x => L.card(x.a, { read })).join('')}</div>${L.telegraph(sw, 20)}
+        ${!list.length && !sw.length ? '<p class="empty">Nothing in this section today.</p>' : ''}`;
+    },
+    index(counts) { return LOOKS.briefing.index.call(this, counts); },
+  },
+
+  teletext: {
+    name: 'Teletext', blurb: 'Ceefax-style pages: blocky colour text, page numbers to jump between stories, weather on P400.',
+    css: ['looks/modern.css', 'looks/teletext.css'], back: '◂ P100 INDEX', dock: ['INDEX', 'SECTIONS', 'SETUP'],
+    label: s => s.toUpperCase(), empty: 'PAGE NOT IN TRANSMISSION',
+    header(e) {
+      const r = routeNow();
+      const num = r.startsWith('#/a/') ? (ttNum(r.slice(4)) || 100) : r.startsWith('#/s/') ? TT_SECTIONS[decodeURIComponent(r.slice(4))] || 200 : r === '#/sections' ? 199 : r === '#/settings' ? 800 : 100;
+      return `<header class="tt-head">
+        <div class="tt-row"><span class="tt-p">P${num}</span><span class="tt-name">BROADSHEET</span>
+          <span class="tt-date">${new Date().toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }).replace(',', '')}</span><span class="tt-clock" id="ttClock">${new Date().toLocaleTimeString('en-GB')}</span></div>
+        <div class="tt-banner"><a href="#/">NEWS</a><span>${refreshBtn(`UPDATED ${fmtTime(new Date(e.generated))}`)}</span>
+          <form class="tt-go" data-ttgo><label>PAGE <input inputmode="numeric" pattern="[0-9]*" maxlength="3" aria-label="Go to page number"></label></form>
+          <button class="tt-btn" data-theme-toggle aria-label="Switch between day and night">${darkNow() ? 'PRINT' : 'SCREEN'}</button></div>
+      </header>`;
+    },
+    colophon: live => `<p>SOURCES: ${live.toUpperCase()}</p><p>BROADSHEET · NATHAN BROWN, CROFTWARE</p>`,
+    weather: wx => `<section class="tt-wx" aria-label="Weather"><div class="tt-sec"><span>WEATHER</span><span>P400</span></div>
+      <div class="tt-wx-body"><span class="tt-wx-ico">${wxIcon(wx.kind, 44)}</span><div>
+        <p><span class="y">${esc(wx.name.toUpperCase())}</span> <span class="w">${wx.temp}C</span> <span class="c">${esc(wx.text.toUpperCase())}</span></p>
+        <p><span class="g">MAX ${wx.hi}C MIN ${wx.lo}C</span> <span class="m">WIND ${wx.windDir} ${wx.wind}KMH</span></p>
+        <p class="y">${esc(wx.outlook.toUpperCase())}</p></div></div>
+      <div class="tt-hours">${wx.hours.map(h => `<span><small>${h.time}</small><b>${h.temp}</b>${h.p >= 30 ? `<em>${h.p}%</em>` : '<em></em>'}</span>`).join('')}</div></section>`,
+    card(a, { read, num } = {}) {
+      return `<article class="item tt-item${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">
+        <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3><span class="tt-num">${num}</span>
+        <div class="meta"><span>${esc(a.sourceName.toUpperCase())}${a.readingMinutes ? ` ${a.readingMinutes}MIN` : ''}</span>${actions(a)}</div></article>`;
+    },
+    telegraph(list, n = 10) {
+      if (!list.length) return '';
+      return `<section class="telegraph" aria-label="Other headlines"><div class="tt-sec"><span>OTHER HEADLINES</span><span>P190</span></div>
+        <ul>${list.slice(0, n).map(a => `<li>${linkOut(a)} <span>${esc(a.sourceName.toUpperCase())}</span></li>`).join('')}</ul></section>`;
+    },
+    front() {
+      const p = plan({ top: 5, broaden: 3, perSection: 4 }); const L = this; const read = p.read;
+      if (!p.lead) return `<p class="empty">${L.empty}</p>`;
+      const order = [p.lead, ...p.top, ...p.broaden, ...p.sections.flatMap(x => x.items)];
+      ttAssign(order);
+      const block = (title, num, list, colour) => `<section class="tt-block ${colour}"><div class="tt-sec"><span>${title}</span><span>${num}</span></div>${list.map(a => L.card(a, { read, num: ttNum(a.id) })).join('')}</section>`;
+      return `<div class="tt-lead"><a href="#/a/${p.lead.id}" lang="${p.lead.lang}">${esc(p.lead.title)}</a>
+          ${p.lead.standfirst ? `<p>${esc(p.lead.standfirst)}</p>` : ''}<span class="tt-num">${ttNum(p.lead.id)}</span></div>
+        <div class="tt-grid">
+          ${block('HEADLINES', 'P101', p.top, 'c-cyan')}
+          ${wxSlot()}
+          ${p.broaden.length ? block(isNew() ? 'ALSO TODAY' : 'SOMETHING DIFFERENT', 'P150', p.broaden, 'c-magenta') : ''}
+          ${p.sections.map(({ s, items }, k) => block(`<a href="#/s/${s}">${esc(s.toUpperCase())}</a>`, `P${TT_SECTIONS[s] || 200}`, items, ['c-green', 'c-yellow', 'c-red', 'c-cyan', 'c-magenta', 'c-green', 'c-yellow'][k % 7])).join('')}
+          ${L.telegraph(p.wires)}
+        </div>
+        <p class="tt-hint">Type a page number in PAGE to jump straight to a story.</p>`;
+    },
+    section(name) {
+      const { read, arts, wires } = ranked(); const L = this;
+      const list = arts.filter(x => x.a.section === name).map(x => x.a); ttAssign(list);
+      return `<h2 class="page-head">${esc(name.toUpperCase())} <span>P${TT_SECTIONS[name] || 200}</span></h2>
+        <section class="tt-block c-cyan">${list.map(a => L.card(a, { read, num: ttNum(a.id) })).join('')}</section>${L.telegraph(wires.filter(a => a.section === name), 20)}
+        ${!list.length ? `<p class="empty">${L.empty}</p>` : ''}`;
+    },
+    index(counts) {
+      return `<h2 class="page-head">SECTIONS <span>P199</span></h2><section class="tt-block c-yellow">${state.edition.sections.map(s => `<a class="tt-index" href="#/s/${s}"><span>${esc(s.toUpperCase())}</span><span>${counts[s] || 0} STORIES</span><span class="tt-num">${TT_SECTIONS[s] || 200}</span></a>`).join('')}</section>`;
+    },
+  },
+
+  wire: {
+    name: 'Wire printout', blurb: 'The newsroom wire: tractor-feed green-bar paper, slug lines and priorities. Green phosphor terminal at night.',
+    css: ['looks/modern.css', 'looks/wire.css'], back: '<< RETURN TO FEED', dock: ['FEED', 'DESKS', 'SETUP'],
+    label: s => s.toUpperCase(), empty: 'NO TRAFFIC ON THE WIRE.',
+    header(e) {
+      const gen = new Date(e.generated);
+      return `<header class="wire-head"><pre class="wire-banner">BROADSHEET NEWS WIRE  ·  PRIORITY FEED
+${refreshBtn(`TRANSMITTED ${wireStamp(gen)}`)}  ·  ${visible().filter(a => a.hasBody).length} ITEMS  ·  <button class="wire-btn" data-theme-toggle aria-label="Switch between day and night">${darkNow() ? '[PAPER]' : '[TERMINAL]'}</button></pre>
+        ${chipsNav('ALL DESKS').replace(/>([A-Za-z]+)<\/a>/g, (m, w) => `>${w.toUpperCase()}</a>`)}</header>`;
+    },
+    colophon: live => `<p>-- FEEDS: ${live.toUpperCase()} --</p><p>-- BROADSHEET / NATHAN BROWN, CROFTWARE -- END OF TRANSMISSION --</p>`,
+    weather: wx => `<article class="wire-item wire-wx"><div class="slug">BC-WEATHER-${esc(wx.name.toUpperCase().replace(/\s+/g, '-'))}  ROUTINE  ${wireStamp(new Date(wx.at))}</div>
+      <p><b>^${esc(wx.name.toUpperCase())}: ${wx.temp}C, ${esc(wx.text.toUpperCase())}</b></p>
+      <p>HIGH ${wx.hi}C, LOW ${wx.lo}C. WIND ${wx.windDir} ${wx.wind} KM/H. ${esc(wx.outlook.toUpperCase())}. SUNSET ${wx.sunset}.</p>
+      <p class="wire-hours">${wx.hours.map(h => `${h.time}H ${String(h.temp).padStart(3)}C${h.p >= 30 ? ` ${h.p}%` : ''}`).join('  ')}</p><div class="endmark">-30-</div></article>`,
+    card(a, { read, priority = 'ROUTINE' } = {}) {
+      return `<article class="item wire-item${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">
+        <div class="slug">${esc(wireSlug(a))}  <span class="prio">${priority}</span>  ${wireStamp(new Date(a.published))}</div>
+        <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">^${esc(a.title.toUpperCase())}</a></h3>
+        ${a.standfirst ? `<p class="standfirst" lang="${a.lang}">(${esc(a.sourceName.toUpperCase())}) -- ${esc(a.standfirst)}</p>` : ''}
+        <div class="meta"><span>${a.readingMinutes ? `${a.readingMinutes} MIN` : ''}${a.outlets > 1 ? ` · ALSO ${a.outlets - 1} OTHER FEED${a.outlets > 2 ? 'S' : ''}` : ''} · MORE</span>${actions(a)}</div></article>`;
+    },
+    telegraph(list, n = 12) {
+      if (!list.length) return '';
+      return `<section class="telegraph" aria-label="Headline-only traffic"><div class="slug">BC-ADVISORY  HEADLINES ONLY -- FULL COPY AT SOURCE</div>
+        <ul>${list.slice(0, n).map(a => `<li>${linkOut(a)} <span>(${esc(a.sourceName.toUpperCase())}) ${wireStamp(new Date(a.published))}</span></li>`).join('')}</ul><div class="endmark">-30-</div></section>`;
+    },
+    front() {
+      const p = plan({ top: 30, broaden: 5, perSection: 3 }); const L = this;
+      if (!p.lead) return `<p class="empty">${L.empty}</p>`;
+      const broaden = new Set(p.broaden.map(a => a.id));
+      const rest = [...p.top, ...p.broaden, ...p.sections.flatMap(x => x.items)].sort((x, y) => Date.parse(y.published) - Date.parse(x.published));
+      const prio = a => broaden.has(a.id) ? 'ADVISORY' : a.importance >= 0.75 ? 'URGENT' : 'ROUTINE';
+      return `<div class="paper">${wxSlot()}
+        ${L.card(p.lead, { read: p.read, priority: 'BULLETIN' })}
+        ${rest.map(a => L.card(a, { read: p.read, priority: prio(a) })).join('')}
+        ${L.telegraph(p.wires)}</div>`;
+    },
+    section(name) {
+      const { read, arts, wires } = ranked(); const L = this;
+      const list = arts.filter(x => x.a.section === name).map(x => x.a).sort((x, y) => Date.parse(y.published) - Date.parse(x.published));
+      return `<div class="paper"><div class="slug desk">DESK: ${esc(name.toUpperCase())}  ·  ${list.length} ITEMS</div>${list.map(a => L.card(a, { read })).join('')}${L.telegraph(wires.filter(a => a.section === name), 20)}
+        ${!list.length ? `<p class="empty">${L.empty}</p>` : ''}</div>`;
+    },
+    index(counts) {
+      return `<div class="paper"><div class="slug desk">DESKS</div><pre class="wire-index">${state.edition.sections.map(s => `<a href="#/s/${s}">${s.toUpperCase().padEnd(14, '.')}${String(counts[s] || 0).padStart(4)} ITEMS</a>`).join('\n')}</pre></div>`;
+    },
+  },
+
+  sunday: {
+    name: 'Sunday magazine', blurb: 'A 1960s colour supplement: bold modernist type, colour blocks per section, room to breathe.',
+    css: ['looks/modern.css', 'looks/sunday.css'], back: '← Contents', dock: ['Cover', 'Contents', 'You'],
+    label: s => s, empty: 'This issue is still at the printers.',
+    header(e) {
+      const now = new Date();
+      return `<header class="sun-head"><div class="sun-top"><span>${refreshBtn(`Issue ${dayOfYear(now)} · ${now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`)}</span>
+          <button class="icon-btn" data-theme-toggle aria-label="Switch between day and night">${themeIcon()}</button></div>
+        <h1 class="sun-title"><a href="#/">Broadsheet<span>magazine</span></a></h1>${chipsNav('Cover')}</header>`;
+    },
+    colophon: live => `<p>In this issue: ${live}. Every article links to its original; text belongs to its publisher.</p><p>Broadsheet Magazine · Nathan Brown, Croftware</p>`,
+    weather: wx => `<div class="sun-wx"><span class="sw-temp">${wx.temp}°</span><div><span class="sw-label">The outlook · ${esc(wx.name)}</span>
+      <span class="sw-text">${esc(wx.text)}. ${esc(wx.outlook)}.</span><span class="sw-small">High ${wx.hi}° · Low ${wx.lo}° · Sunset ${wx.sunset}</span></div><span class="sw-ico">${wxIcon(wx.kind, 40)}</span></div>`,
+    card(a, { size = 'normal', broaden = false, read } = {}) {
+      const img = (size === 'lead' || size === 'feature') && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
+      const meta = [a.byline || a.sourceName, a.readingMinutes ? `${a.readingMinutes} min read` : ''].filter(Boolean).join(' · ');
+      return `<article class="item sun-item sun-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="${SEC_KEY(a.section)}">${img}
+        <div class="kicker">${esc(a.section)}${broaden ? ' · Something new' : ''}</div>
+        <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
+        ${a.standfirst && size !== 'small' ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
+        <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div></article>`;
+    },
+    telegraph(list, n = 10) { return LOOKS.briefing.telegraph(list, n); },
+    front() {
+      const p = plan({ top: 4, broaden: 3, perSection: 3 }); const L = this; const read = p.read;
+      if (!p.lead) return `<p class="empty">${L.empty}</p>`;
+      return `<section class="sun-cover" data-sec="${SEC_KEY(p.lead.section)}">${L.card(p.lead, { size: 'lead', read })}</section>
+        ${wxSlot()}
+        <section class="sun-inside"><h2 class="sun-h">Inside this issue</h2><ol>${p.brief.map((a, k) => `<li><span>${String(k + 1).padStart(2, '0')}</span><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></li>`).join('')}</ol></section>
+        <div class="sun-features">${p.top.map((a, k) => L.card(a, { size: k === 0 ? 'feature' : 'normal', read })).join('')}</div>
+        ${p.broaden.length ? `<section class="sun-band"><h2 class="sun-h">${isNew() ? 'Also in this issue' : 'Something new'}</h2><div class="sun-row">${p.broaden.map(a => L.card(a, { size: 'small', broaden: true, read })).join('')}</div></section>` : ''}
+        ${p.sections.map(({ s, items }) => `<section class="sun-band" data-sec="${SEC_KEY(s)}"><h2 class="sun-h"><a href="#/s/${s}">${esc(s)}</a></h2><div class="sun-row">${items.map(a => L.card(a, { size: 'small', read })).join('')}</div></section>`).join('')}
+        ${L.telegraph(p.wires)}`;
+    },
+    section(name) {
+      const { read, arts, wires } = ranked(); const L = this;
+      const list = arts.filter(x => x.a.section === name); const sw = wires.filter(a => a.section === name);
+      return `<h2 class="page-head">${esc(name)}</h2>${list.length ? `<section class="sun-cover" data-sec="${SEC_KEY(name)}">${L.card(list[0].a, { size: 'lead', read })}</section>` : ''}
+        <div class="sun-features">${list.slice(1).map(x => L.card(x.a, { read })).join('')}</div>${L.telegraph(sw, 20)}
+        ${!list.length && !sw.length ? `<p class="empty">${L.empty}</p>` : ''}`;
+    },
+    index(counts) { return LOOKS.briefing.index.call(this, counts).replace('>Sections<', '>Contents<'); },
+  },
+
 };
 const L = () => LOOKS[state.prefs.look] || LOOKS.victorian;
 
@@ -741,9 +977,12 @@ async function refreshAll() {
 }
 
 // ---------------------------------------------------------------- routing
+let lastRoute = null;
 async function route() {
   if (!location.hash.startsWith('#/a/')) finishReading();
   const h = location.hash || '#/';
+  if (lastRoute !== null && lastRoute !== h) window.scrollTo(0, 0); // each page starts at the top
+  lastRoute = h;
   renderChrome();
   if (h.startsWith('#/a/')) await articlePage(h.slice(4));
   else if (h.startsWith('#/s/')) sectionPage(decodeURIComponent(h.slice(4)));
