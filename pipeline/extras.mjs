@@ -56,16 +56,16 @@ export function parseDeaths(wikitext, monthName, year) {
 
 // ---- Wikiquote quote of the day ----
 export function parseQotd(html) {
-  // Works on the rendered QOTD template: the quote, then a line like "~ Author ~".
-  const text = String(html).replace(/<br\s*\/?>/g, '\n').replace(/<\/(p|div|td|tr|dd|li)>/g, '\n').replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;|&#34;/g, '"').replace(/&#39;|&#039;/g, "'")
-    .split('\n').map(s => s.trim()).filter(Boolean);
-  const k = text.findIndex(s => /^~\s*.+\s*~$/.test(s));
-  if (k < 1) return null;
-  const by = text[k].replace(/^~\s*|\s*~$/g, '');
-  let quote = text.slice(Math.max(0, k - 4), k).filter(s => !/quote of the day|^\(?edit|^\d{1,2} \w+ \d{4}$/i.test(s)).join(' ');
-  quote = quote.replace(/\s+/g, ' ').trim();
-  if (quote.length < 8 || quote.length > 420 || by.length > 80) return null;
+  // Works on the rendered QOTD template: the quote, then an attribution line such as "~ Author ~" or "— Author".
+  const lines = String(html).replace(/<style[\s\S]*?<\/style>/g, '').replace(/<br\s*\/?>/g, '\n').replace(/<\/(p|div|td|tr|dd|dl|li|center)>/g, '\n').replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;|&#34;/g, '"').replace(/&#39;|&#039;/g, "'").replace(/&#\d+;/g, ' ')
+    .split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const k = lines.findIndex(s => /^(~|—|–)\s*[^~—–]{2,80}?\s*~?$/.test(s));
+  if (k < 1) return { fail: lines.slice(0, 6).join(' ¶ ').slice(0, 300) };
+  const by = lines[k].replace(/^(~|—|–)\s*|\s*~$/g, '').trim();
+  const quote = lines.slice(Math.max(0, k - 6), k).filter(s => !/quote of the day|^\(?edit|^\d{1,2} \w+ \d{4}$/i.test(s)).join(' ')
+    .replace(/^[“"]\s*|\s*[”"]$/g, '').replace(/\s+([.,;:!?])/g, '$1').trim();
+  if (quote.length < 8 || quote.length > 700) return { fail: `quote length ${quote.length}` };
   return { text: quote, by, source: '' };
 }
 
@@ -90,9 +90,9 @@ export async function buildExtras({ fetchText, now = new Date() }) {
       try {
         const j = await get(`https://en.wikiquote.org/w/api.php?action=parse&format=json&prop=text&formatversion=2&page=${encodeURIComponent(page)}`);
         const html = j.parse?.text || '';
-        qotd = parseQotd(page === 'Main Page' ? (html.split(/Quote of the day/i)[1] || '') : html);
-        if (qotd) break;
-        log.push(`wikiquote "${page}": ${j.error ? j.error.code : 'no quote found in ' + html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160)}`);
+        const r = parseQotd(page === 'Main Page' ? (html.split(/Quote of the day/i)[1] || '') : html);
+        if (r.text) { qotd = r; break; }
+        log.push(`wikiquote "${page}": ${j.error ? j.error.code : r.fail}`);
       } catch (e) { log.push(`wikiquote ${e.message}`); }
     }
     if (qotd) { qotd.url = `https://en.wikiquote.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`; qotd.wq = true; }
