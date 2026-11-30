@@ -508,7 +508,7 @@ const LOOKS = {
     card(a, { size = 'normal', broaden = false, read } = {}) {
       const img = size === 'lead' && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
       const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published)].filter(Boolean).join(' · ');
-      return `<article class="item deco-item deco-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">${size === 'lead' ? '<span class="late-extra">Late Extra</span>' : ''}${img}
+      return `<article class="item deco-item dsize-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">${size === 'lead' ? '<span class="late-extra">Late Extra</span>' : ''}${img}
         <div class="kicker">${esc(a.section)}${broaden ? ' · <b>Something different</b>' : ''}${a.outlets > 2 ? ` · ${a.outlets} papers` : ''}</div>
         <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
         ${a.standfirst && size !== 'small' ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
