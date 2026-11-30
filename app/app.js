@@ -258,13 +258,15 @@ function plan({ top: nTop = 4, broaden: nB = 4, perSection = 4 } = {}) {
   const unread = news.filter(x => !r.read.has(x.a.id));
   const lead = take(unread, 1)[0] || take(news, 1)[0];
   const brief = unread.filter(x => x.a !== lead).slice(0, 5).map(x => x.a);
+  const comics = r.arts.filter(x => x.a.kind === 'comic');
+  const comic = take(comics.filter(x => x.a.source === 'punch'), 1)[0] || take(comics, 1)[0] || null;
   const top = take(news, nTop);
   const broaden = take([...news].filter(x => x.aff <= 0.05).sort((x, y) => y.a.importance - x.a.importance), nB);
   const picked = {};
   for (const s of [...state.edition.sections].sort((x, y) => (y === 'Longreads') - (x === 'Longreads')))
     picked[s] = take(r.arts.filter(x => inSection(x.a, s)), s === 'Longreads' ? Math.max(3, perSection) : perSection);
   const sections = state.edition.sections.map(s => ({ s, items: picked[s] })).filter(x => x.items.length);
-  return { ...r, brief, lead, top, broaden, sections };
+  return { ...r, brief, lead, top, broaden, sections, comic };
 }
 
 // ---------------------------------------------------------------- weather glue
@@ -312,13 +314,12 @@ const wireTime = d => d.toDateString() === new Date().toDateString() ? `${String
 const wireSlug = a => `BC-${a.section.toUpperCase()}-${(a.keywords || []).slice(0, 2).join('-').toUpperCase() || 'NEWS'}`;
 
 // Comics show the picture itself on the page; every format uses this card, styled by its own stylesheet.
-function comicCard(a, read) {
-  const why = whyAttr(a, false);
-  return `<article class="item comic-card${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="comics">
+function comicCard(a, read, small = false) {
+  return `<article class="item comic-card${small ? ' comic-small' : ''}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="comics">
     <div class="kicker">${esc(a.sourceName)}${a.byline ? ` · ${esc(a.byline)}` : ''}</div>
     <h3 class="headline"><a href="#/a/${a.id}">${esc(a.title.replace(/^xkcd: /, ''))}</a></h3>
-    <img class="comic-img" src="${esc(a.image)}" alt="${esc(a.standfirst || a.title)}" loading="lazy">
-    <div class="meta"><span>${esc(a.standfirst ? 'Tap for the caption' : a.sourceName)}</span>${actions(a)}</div></article>`;
+    <a class="comic-link" href="#/a/${a.id}" aria-label="Open the cartoon: ${esc(a.title)}"><img class="comic-img" src="${esc(a.image)}" alt="${esc(a.standfirst || a.title)}" loading="lazy"></a>
+    <div class="meta"><span>${esc(small ? 'Tap to see it full size' : a.standfirst ? 'Tap for the caption' : a.sourceName)}</span>${actions(a)}</div></article>`;
 }
 
 // ---------------------------------------------------------------- formats
@@ -367,7 +368,8 @@ const LOOKS = {
         <div class="front">
           <div class="lead-col">${L.card(p.lead, { size: 'lead', read })}</div>
           <aside class="summary" aria-labelledby="sumHead"><h2 id="sumHead">Summary of the News</h2>
-            <ol>${p.brief.map(a => `<li><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a> <span>${esc(a.sourceName)}</span></li>`).join('')}</ol></aside>
+            <ol>${p.brief.map(a => `<li><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a> <span>${esc(a.sourceName)}</span></li>`).join('')}</ol>
+            ${p.comic ? `<div class="cartoon-box"><h2 class="section-head">Today’s Cartoon</h2>${comicCard(p.comic, read, true)}</div>` : ''}</aside>
         </div>
         <div class="columns">
           <section class="col-section">${p.top.map(a => L.card(a, { read })).join('')}</section>
@@ -1173,6 +1175,7 @@ async function route() {
   if (!location.hash.startsWith('#/a/')) finishReading();
   const h = location.hash || '#/';
   if (lastRoute !== null && lastRoute !== h) window.scrollTo(0, 0); // each page starts at the top
+  document.body.dataset.page = h.startsWith('#/a/') ? 'article' : h.startsWith('#/s/') ? 'section' : h === '#/' || h === '' ? 'front' : 'other';
   lastRoute = h;
   renderChrome();
   if (h.startsWith('#/a/')) await articlePage(h.slice(4));
@@ -1193,7 +1196,14 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 (async () => {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // a newer version of Broadsheet has just installed: reload once so it's used now, not next time
+      if (hadController && !sessionStorage.getItem('bs-reloaded')) { sessionStorage.setItem('bs-reloaded', '1'); location.reload(); }
+    });
+    navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+  }
   await loadLocal();
   try { await loadEdition(); }
   catch { main.innerHTML = '<p class="empty">Couldn’t load the edition. Check your connection and try again.</p>'; return; }

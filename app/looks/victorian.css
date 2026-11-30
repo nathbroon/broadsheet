@@ -238,3 +238,13 @@ body.reading .colophon { display: none; }
 .story-body figure.comic figcaption { font-size: 1rem; font-style: italic; line-height: 1.45; text-align: left; margin-top: .7em; color: var(--soft, var(--ink)); }
 .story-body .comic-credit { font-size: .8rem; color: var(--muted); text-indent: 0; }
 .story-body .comic-credit::first-letter { float: none; font-size: inherit; line-height: inherit; padding: 0; color: inherit; font-family: inherit; font-weight: inherit; }
+
+/* Today's Cartoon, under the summary */
+.cartoon-box { margin-top: 14px; }
+.comic-small { text-align: center; padding-top: 4px; }
+.comic-small .comic-img { max-height: 210px; width: auto; max-width: 100%; margin: 6px auto 0; filter: sepia(.25); }
+.comic-small .headline { font-size: 1rem; }
+.comic-small .meta { justify-content: center; gap: 12px; }
+body[data-page="front"] .columns .comic-img { max-height: 200px; width: auto; max-width: 100%; margin: 0 auto; }
+body[data-page="front"] .columns .comic-card { text-align: center; }
+.comic-link { position: relative; z-index: 1; display: block; }

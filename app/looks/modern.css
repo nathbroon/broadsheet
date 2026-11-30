@@ -187,3 +187,6 @@ body.reading .colophon { display: none; }
 .story-body .comic-credit { font-size: .8rem; color: var(--muted); text-indent: 0; }
 [data-sec="comics"] { --tint: var(--t-comics, var(--card)); --dot: var(--d-comics, var(--accent)); }
 .story-body .comic-credit::first-letter { float: none; font-size: inherit; line-height: inherit; padding: 0; color: inherit; font-family: inherit; font-weight: inherit; }
+/* comics stay compact on front pages; full size when opened */
+body[data-page="front"] .comic-img, .comic-small .comic-img { max-height: 220px; width: auto; max-width: 100%; margin: 0 auto; }
+.comic-link { position: relative; z-index: 1; display: block; }
