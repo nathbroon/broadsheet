@@ -287,6 +287,22 @@
         }
       ],
       "classify": true
+    },
+    {
+      "id": "xkcd",
+      "name": "xkcd",
+      "type": "xkcd",
+      "count": 3,
+      "licence": "CC BY-NC 2.5 \u00b7 Randall Munroe",
+      "text": "full"
+    },
+    {
+      "id": "punch",
+      "name": "Punch archive",
+      "type": "punch",
+      "count": 2,
+      "licence": "Public domain / CC BY via Wikimedia Commons",
+      "text": "full"
     }
   ]
 }

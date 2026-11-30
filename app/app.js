@@ -225,7 +225,7 @@ function ago(iso) {
 const inSection = (a, s) => s === 'Longreads' ? !!a.long : a.section === s;
 const SEC_KEY = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const VICTORIAN = { World: 'Foreign Intelligence', UK: 'Home News', Denmark: 'Danish Affairs', Science: 'Science & Discovery',
-  Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters', Longreads: 'The Long Read', Scotland: 'Scottish Affairs' };
+  Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters', Longreads: 'The Long Read', Scotland: 'Scottish Affairs', Comics: 'Cartoons & Comic Cuts' };
 const darkNow = () => state.prefs.theme === 'dark' || (state.prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 const ORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const dayOfYear = d => Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
@@ -254,11 +254,12 @@ function ranked() {
 function plan({ top: nTop = 4, broaden: nB = 4, perSection = 4 } = {}) {
   const r = ranked(); const used = new Set();
   const take = (list, n) => { const out = []; for (const x of list) { if (out.length >= n) break; if (!used.has(x.a.id)) { used.add(x.a.id); out.push(x.a); } } return out; };
-  const unread = r.arts.filter(x => !r.read.has(x.a.id));
-  const lead = take(unread, 1)[0] || take(r.arts, 1)[0];
+  const news = r.arts.filter(x => x.a.kind !== 'comic');
+  const unread = news.filter(x => !r.read.has(x.a.id));
+  const lead = take(unread, 1)[0] || take(news, 1)[0];
   const brief = unread.filter(x => x.a !== lead).slice(0, 5).map(x => x.a);
-  const top = take(r.arts, nTop);
-  const broaden = take([...r.arts].filter(x => x.aff <= 0.05).sort((x, y) => y.a.importance - x.a.importance), nB);
+  const top = take(news, nTop);
+  const broaden = take([...news].filter(x => x.aff <= 0.05).sort((x, y) => y.a.importance - x.a.importance), nB);
   const picked = {};
   for (const s of [...state.edition.sections].sort((x, y) => (y === 'Longreads') - (x === 'Longreads')))
     picked[s] = take(r.arts.filter(x => inSection(x.a, s)), s === 'Longreads' ? Math.max(3, perSection) : perSection);
@@ -282,7 +283,7 @@ const refreshBtn = (text, cls = 'refresh') => `<button class="${cls}" data-refre
 
 
 // Teletext page numbers: stories 101–189 in front-page order; sections on fixed pages.
-const TT_SECTIONS = { World: 210, UK: 220, Scotland: 225, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270, Longreads: 280 };
+const TT_SECTIONS = { World: 210, UK: 220, Scotland: 225, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270, Longreads: 280, Comics: 290 };
 function ttAssign(list) {
   state.tt ||= { byId: {}, byNum: {}, next: 101 };
   for (const a of list) {
@@ -310,6 +311,16 @@ const wireStamp = d => `${String(d.getDate()).padStart(2, '0')}-${MONTHS[d.getMo
 const wireTime = d => d.toDateString() === new Date().toDateString() ? `${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}` : wireStamp(d);
 const wireSlug = a => `BC-${a.section.toUpperCase()}-${(a.keywords || []).slice(0, 2).join('-').toUpperCase() || 'NEWS'}`;
 
+// Comics show the picture itself on the page; every format uses this card, styled by its own stylesheet.
+function comicCard(a, read) {
+  const why = whyAttr(a, false);
+  return `<article class="item comic-card${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="comics">
+    <div class="kicker">${esc(a.sourceName)}${a.byline ? ` · ${esc(a.byline)}` : ''}</div>
+    <h3 class="headline"><a href="#/a/${a.id}">${esc(a.title.replace(/^xkcd: /, ''))}</a></h3>
+    <img class="comic-img" src="${esc(a.image)}" alt="${esc(a.standfirst || a.title)}" loading="lazy">
+    <div class="meta"><span>${esc(a.standfirst ? 'Tap for the caption' : a.sourceName)}</span>${actions(a)}</div></article>`;
+}
+
 // ---------------------------------------------------------------- formats
 const LOOKS = {
   victorian: {
@@ -334,6 +345,7 @@ const LOOKS = {
     colophon: live => `<p>Intelligence gathered from ${live}. Every article links to its original; the text belongs to its publisher.</p><p>Printed and published by Nathan Brown, Croftware.</p>`,
     weather: wx => `<p class="wx-line"><span class="wx-label">The Weather.</span>—${esc(wx.name)}: ${esc(wx.text.toLowerCase())}, ${wx.temp}°${wx.feels !== wx.temp ? ` (feels ${wx.feels}°)` : ''}; high ${wx.hi}°, low ${wx.lo}°. Wind ${wx.windWord}, ${wx.windForce}. ${esc(wx.outlookOld.charAt(0).toUpperCase() + wx.outlookOld.slice(1))}. Sun sets ${wx.sunset}.${wx.stale ? ' <em>(earlier report)</em>' : ''}</p>`,
     card(a, { size = 'normal', broaden = false, read } = {}) {
+      if (a.kind === 'comic') return comicCard(a, read);
       const img = size === 'lead' && a.image ? `<img class="engraving" src="${esc(a.image)}" alt="" loading="lazy">` : '';
       const meta = [a.readingMinutes ? `${a.readingMinutes} min.` : '', ago(a.published), a.outlets > 1 ? `${a.outlets} papers` : ''].filter(Boolean).join(' · ');
       return `<article class="item item-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">${img}
@@ -395,6 +407,7 @@ const LOOKS = {
         <div class="wx-main"><span class="wx-temp">${wx.temp}°</span><span class="wx-text">${esc(wx.text)} · ${esc(wx.name)}</span></div>
         <div class="wx-side"><span>H ${wx.hi}° · L ${wx.lo}°</span><span>${esc(wx.outlook)}</span></div></div>${hoursStrip(wx)}`,
     card(a, { size = 'normal', broaden = false, read } = {}) {
+      if (a.kind === 'comic') return comicCard(a, read);
       const img = size === 'lead' && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
       const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published)].filter(Boolean).join(' · ');
       return `<article class="item card card-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="${SEC_KEY(a.section)}">${img}
@@ -447,6 +460,7 @@ const LOOKS = {
     colophon: live => `<p>Sources: ${live}. Every article links to its original; text belongs to its publisher.</p><p>Broadsheet · Nathan Brown, Croftware</p>`,
     weather: wx => `<div class="wx-strip">${wxIcon(wx.kind, 22)}<b>${wx.temp}°</b><span>${esc(wx.text)}, ${esc(wx.name)}</span><span>H ${wx.hi}° L ${wx.lo}°</span><span>${esc(wx.outlook)}</span><span>Wind ${wx.wind} km/h ${wx.windDir}</span></div>`,
     card(a, { n, lead = false, broaden = false, read, standfirst = false } = {}) {
+      if (a.kind === 'comic') return comicCard(a, read);
       const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published), a.outlets > 1 ? `${a.outlets} outlets` : ''].filter(Boolean).join(' · ');
       const num = String(n).padStart(2, '0');
       const kicker = `<div class="kicker">${esc(a.section)}${broaden ? ' · beyond your usual' : ''}</div>`;
@@ -502,6 +516,7 @@ const LOOKS = {
         <p class="wx-head">${wxIcon(wx.kind, 24)}<span>${wx.temp}° and ${esc(wx.text.toLowerCase())}</span></p>
         <p class="standfirst">${esc(wx.outlook)}. High ${wx.hi}°, low ${wx.lo}°. Wind ${wx.wind} km/h ${wx.windDir}. Sunset ${wx.sunset}.</p>${hoursStrip(wx)}</div></div>`,
     entry(a, { read, since, broaden = false } = {}) {
+      if (a.kind === 'comic') return comicCard(a, read);
       const t = new Date(a.published);
       const big = a.importance >= 0.6 || a.outlets >= 3;
       const names = [a.sourceName, ...a.alsoIn.map(x => x.name)].filter((v, k, arr) => arr.indexOf(v) === k);
@@ -567,6 +582,7 @@ const LOOKS = {
     weather: wx => `<div class="deco-wx"><span class="dw-ico">${wxIcon(wx.kind, 34)}</span><div><span class="dw-label">Weather · ${esc(wx.name)}</span>
       <span class="dw-big">${wx.temp}° ${esc(wx.text.toUpperCase())}</span><span class="dw-small">High ${wx.hi}° · Low ${wx.lo}° · ${esc(wx.outlook)} · Wind ${wx.wind} km/h ${wx.windDir}</span></div></div>`,
     card(a, { size = 'normal', broaden = false, read } = {}) {
+      if (a.kind === 'comic') return comicCard(a, read);
       const img = size === 'lead' && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
       const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published)].filter(Boolean).join(' · ');
       return `<article class="item deco-item dsize-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">${size === 'lead' ? '<span class="late-extra">Late Extra</span>' : ''}${img}
@@ -625,6 +641,7 @@ const LOOKS = {
         <p class="y">${esc(wx.outlook.toUpperCase())}</p></div></div>
       <div class="tt-hours">${wx.hours.map(h => `<span><small>${h.time}</small><b>${h.temp}</b>${h.p >= 30 ? `<em>${h.p}%</em>` : '<em></em>'}</span>`).join('')}</div></section>`,
     card(a, { read, num } = {}) {
+      if (a.kind === 'comic') return comicCard(a, read);
       return `<article class="item tt-item${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">
         <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3><span class="tt-num">${num}</span>
         <div class="meta"><span>${esc(a.sourceName.toUpperCase())}${a.readingMinutes ? ` ${a.readingMinutes}MIN` : ''}</span>${actions(a)}</div></article>`;
@@ -678,6 +695,7 @@ const LOOKS = {
       <p>HIGH ${wx.hi}C LOW ${wx.lo}C · WIND ${wx.windDir} ${wx.wind} KM/H · ${esc(wx.outlook.toUpperCase())}</p>
       <p class="wire-hours">${wx.hours.slice(0, 6).map(h => `${h.time}H ${h.temp}C${h.p >= 30 ? `/${h.p}%` : ''}`).join(' · ')}</p></article>`,
     card(a, { read, priority = 'ROUTINE' } = {}) {
+      if (a.kind === 'comic') return comicCard(a, read);
       return `<article class="item wire-item${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">
         <div class="slug">${esc(wireSlug(a))}  <span class="prio">${priority}</span>  ${wireTime(new Date(a.published))}</div>
         <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">^${esc(a.title.toUpperCase())}</a></h3>
@@ -725,6 +743,7 @@ const LOOKS = {
     weather: wx => `<div class="sun-wx"><span class="sw-temp">${wx.temp}°</span><div><span class="sw-label">The outlook · ${esc(wx.name)}</span>
       <span class="sw-text">${esc(wx.text)}. ${esc(wx.outlook)}.</span><span class="sw-small">High ${wx.hi}° · Low ${wx.lo}° · Sunset ${wx.sunset}</span></div><span class="sw-ico">${wxIcon(wx.kind, 40)}</span></div>`,
     card(a, { size = 'normal', broaden = false, read } = {}) {
+      if (a.kind === 'comic') return comicCard(a, read);
       const img = (size === 'lead' || size === 'feature') && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
       const meta = [a.byline || a.sourceName, a.readingMinutes ? `${a.readingMinutes} min read` : ''].filter(Boolean).join(' · ');
       return `<article class="item sun-item sun-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="${SEC_KEY(a.section)}">${img}

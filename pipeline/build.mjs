@@ -24,7 +24,7 @@ const OUT = path.resolve(ROOT, process.env.OUT_DIR || 'site');
 const CACHE_FILE = path.join(ROOT, '.cache', 'articles.json');
 const config = JSON.parse(await fs.readFile(path.join(ROOT, 'sources.json'), 'utf8'));
 const S = config.settings;
-const SECTIONS = ['World', 'UK', 'Scotland', 'Denmark', 'Science', 'Technology', 'Business', 'Culture', 'Longreads'];
+const SECTIONS = ['World', 'UK', 'Scotland', 'Denmark', 'Science', 'Technology', 'Business', 'Culture', 'Longreads', 'Comics'];
 
 const fixtures = process.env.FIXTURES
   ? JSON.parse(await fs.readFile(process.env.FIXTURES, 'utf8')) : null;
@@ -33,7 +33,8 @@ const virtualConsole = new VirtualConsole(); // silence jsdom CSS noise
 // ---------- fetching ----------
 async function fetchText(url, { accept = '*/*' } = {}) {
   if (fixtures) {
-    const f = fixtures[url] || (url.startsWith('https://content.guardianapis.com/') && fixtures.__guardian);
+    const f = fixtures[url] || (url.startsWith('https://content.guardianapis.com/') && fixtures.__guardian)
+      || Object.entries(fixtures).find(([k]) => k.endsWith('*') && url.startsWith(k.slice(0, -1)))?.[1];
     if (!f) throw new Error('no fixture');
     return fs.readFile(path.resolve(path.dirname(process.env.FIXTURES), f), 'utf8');
   }
@@ -294,6 +295,61 @@ async function fromGuardian(src) {
   } catch (e) { return { items: [], errors: [e.message] }; }
 }
 
+// ---------- comics ----------
+// xkcd (CC BY-NC 2.5: free to reprint non-commercially with credit) and Punch cartoons from Wikimedia Commons
+// (public domain, or CC BY for the Wellcome Collection scans). Each becomes a one-picture "article".
+const escHtml = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function comicItem({ src, url, title, caption, img, credit, published, sub }) {
+  const body = `<figure class="comic"><img src="${escHtml(img)}" alt="${escHtml(caption || title)}"><figcaption>${escHtml(caption || '')}</figcaption></figure>
+    <p class="comic-credit">${credit}</p>`;
+  return { url, title, standfirst: trimSummary(caption || ''), source: src.id, section: 'Comics', position: 0.5, byline: sub || '',
+    published, image: img, fullHtml: null, body, lang: 'en', kind: 'comic', mode: 'full' };
+}
+async function fromXkcd(src) {
+  try {
+    const latest = JSON.parse(await fetchText('https://xkcd.com/info.0.json'));
+    const nums = Array.from({ length: src.count || 3 }, (_, k) => latest.num - k).filter(n => n > 0 && n !== 404);
+    const items = [];
+    for (const n of nums) {
+      const j = n === latest.num ? latest : JSON.parse(await fetchText(`https://xkcd.com/${n}/info.0.json`));
+      items.push(comicItem({ src, url: `https://xkcd.com/${j.num}/`, title: `xkcd: ${j.safe_title || j.title}`, caption: j.alt, img: j.img,
+        published: new Date(Date.UTC(+j.year, +j.month - 1, +j.day, 12)).toISOString(), sub: `#${j.num}`,
+        credit: `<a href="https://xkcd.com/${j.num}/">xkcd #${j.num}</a> by Randall Munroe · <a href="https://xkcd.com/license.html">CC BY-NC 2.5</a>` }));
+    }
+    return { items, errors: [] };
+  } catch (e) { return { items: [], errors: [e.message] }; }
+}
+async function fromPunch(src) {
+  // A different Victorian/Edwardian year each day, and different cartoons from it.
+  const day = Math.floor(Date.now() / 864e5);
+  const errors = []; const items = [];
+  for (let attempt = 0; attempt < 4 && items.length < (src.count || 2); attempt++) {
+    const year = 1845 + ((day * 7 + attempt * 13) % 70);
+    const q = new URLSearchParams({ action: 'query', format: 'json', origin: '*', generator: 'categorymembers', gcmtitle: `Category:Punch, ${year}`,
+      gcmtype: 'file', gcmlimit: '50', prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '1400' });
+    try {
+      const j = JSON.parse(await fetchText(`https://commons.wikimedia.org/w/api.php?${q}`));
+      const files = Object.values(j.query?.pages || {}).filter(p => {
+        const m = p.imageinfo?.[0]?.extmetadata || {};
+        const lic = `${m.LicenseShortName?.value || ''} ${m.License?.value || ''}`.toLowerCase();
+        return /\.(jpe?g|png|gif)$/i.test(p.title) && /(public domain|pd|cc0|cc by(?!-nc))/.test(lic) && !/cc by-nc/.test(lic);
+      }).sort((a, b) => a.title.localeCompare(b.title));
+      for (let k = 0; k < files.length && items.length < (src.count || 2); k++) {
+        const f = files[(day + k) % files.length];
+        if (items.some(x => x.url === f.imageinfo[0].descriptionurl)) continue;
+        const ii = f.imageinfo[0], m = ii.extmetadata || {};
+        const caption = plain(m.ImageDescription?.value || '').replace(/\s+/g, ' ').slice(0, 400);
+        const title = plain(m.ObjectName?.value || f.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, '').replace(/\s*Wellcome\s+[A-Z]\d+$/, ''));
+        const artist = plain(m.Artist?.value || '').slice(0, 80);
+        items.push(comicItem({ src, url: ii.descriptionurl, title: `Punch, ${year}: ${title}`.slice(0, 160), caption, img: ii.thumburl || ii.url,
+          published: new Date(Date.now() - 3600e3 * (k + 1)).toISOString(), sub: `Punch, ${year}`,
+          credit: `From <em>Punch</em>, ${year}${artist ? ` · ${escHtml(artist)}` : ''} · <a href="${escHtml(ii.descriptionurl)}">Wikimedia Commons</a> · ${escHtml(plain(m.LicenseShortName?.value || 'Public domain'))}` }));
+      }
+    } catch (e) { errors.push(`${year}: ${e.message}`); }
+  }
+  return { items, errors: items.length ? [] : errors };
+}
+
 // ---------- de-duplication ----------
 function jaccard(a, b) {
   const A = new Set(a), B = new Set(b);
@@ -348,10 +404,10 @@ async function main() {
   const status = [];
   let all = [];
   for (const src of config.sources) {
-    const { items, errors } = src.type === 'guardian' ? await fromGuardian(src) : await fromRss(src);
+    const { items, errors } = src.type === 'guardian' ? await fromGuardian(src) : src.type === 'xkcd' ? await fromXkcd(src) : src.type === 'punch' ? await fromPunch(src) : await fromRss(src);
     // A source asked to extract falls back to summary when no passphrase is configured.
     const mode = src.text === 'extract' && !cryp ? 'summary' : src.text;
-    items.forEach(it => { it.mode = mode; });
+    items.forEach(it => { it.mode = it.kind === 'comic' ? 'full' : mode; });
     status.push({ id: src.id, name: src.name, licence: src.licence || null, count: items.length, mode, errors });
     all.push(...items);
     console.log(`${src.name.padEnd(20)} ${String(items.length).padStart(3)} items  ${mode}${errors.length ? '  ! ' + errors.join('; ') : ''}`);
@@ -362,10 +418,10 @@ async function main() {
   all = all.filter(it => {
     if (seen.has(it.url)) return false; seen.add(it.url);
     const t = Date.parse(it.published);
-    return !Number.isFinite(t) || t >= (it.long ? Date.now() - S.longreadMaxAgeDays * 864e5 : cutoff);
+    return it.kind === 'comic' || !Number.isFinite(t) || t >= (it.long ? Date.now() - S.longreadMaxAgeDays * 864e5 : cutoff);
   });
 
-  const clusters = cluster(all, order);
+  const clusters = [...cluster(all.filter(it => it.kind !== 'comic'), order), ...all.filter(it => it.kind === 'comic').map(it => [it])];
 
   // Bodies: full-text sources clean the supplied HTML; extract sources fetch the page
   // (only the lead item of each cluster, and cached across runs).
@@ -374,7 +430,8 @@ async function main() {
   await pool(leads, 4, async it => {
     const src = byId[it.source];
     try {
-      if (it.mode === 'full') {
+      if (it.kind === 'comic') { /* body already built */ }
+      else if (it.mode === 'full') {
         it.body = cleanBody(it.fullHtml, it.url, src.images);
       } else if (it.mode === 'extract') {
         const hit = cache[it.url];
@@ -402,9 +459,10 @@ async function main() {
       source: it.source, sourceName: byId[it.source].name, section: it.section, byline: it.byline || '',
       published: it.published, url: it.url, image: it.image || c.find(x => x.image)?.image || null,
       lang: it.lang, outlets, raw,
-      readingMinutes: words ? Math.max(1, Math.round(words / 230)) : 0,
+      readingMinutes: it.kind === 'comic' ? 1 : words ? Math.max(1, Math.round(words / 230)) : 0,
       hasBody: !!it.body, encrypted: !!(it.body && it.mode === 'extract'),
-      long: !!(it.body && (c.some(x => x.long) || words / 230 >= S.longreadMinutes)),
+      long: it.kind !== 'comic' && !!(it.body && (c.some(x => x.long) || words / 230 >= S.longreadMinutes)),
+      kind: it.kind || undefined,
       keywords: keywords(it.title, it.standfirst),
       alsoIn: c.slice(1).map(x => ({ source: x.source, name: byId[x.source].name, url: x.url, title: x.title })),
       _body: it.body,

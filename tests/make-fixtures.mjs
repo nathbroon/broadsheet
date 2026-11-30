@@ -70,6 +70,25 @@ for (const src of cfg.sources) {
     map.__guardian = f;
     continue;
   }
+  if (src.type === 'xkcd') {
+    const latest = 3100;
+    for (let k = 0; k < 3; k++) {
+      const n = latest - k, f = `xkcd-${n}.json`;
+      await fs.writeFile(path.join(dir, f), JSON.stringify({ num: n, safe_title: `Sample strip ${n}`, title: `Sample strip ${n}`, alt: `Hover text for strip ${n}.`,
+        img: `https://imgs.example/comics/strip_${n}.png`, year: '2026', month: '11', day: String(30 - k) }));
+      map[k === 0 ? 'https://xkcd.com/info.0.json' : `https://xkcd.com/${n}/info.0.json`] = f;
+    }
+    continue;
+  }
+  if (src.type === 'punch') {
+    const pages = {};
+    for (let k = 0; k < 4; k++) pages[k] = { title: `File:Sample cartoon ${k} Wellcome V00${k}.jpg`, imageinfo: [{ url: `https://upload.example/punch-${k}.jpg`, thumburl: `https://upload.example/punch-${k}-1400.jpg`,
+      descriptionurl: `https://commons.example/wiki/File:Sample_${k}`, extmetadata: { LicenseShortName: { value: k === 3 ? 'CC BY-NC 4.0' : 'Public domain' },
+      ImageDescription: { value: `<p>A gentleman remarks upon the weather, number ${k}.</p>` }, Artist: { value: 'John Leech' } } }] };
+    await fs.writeFile(path.join(dir, 'commons.json'), JSON.stringify({ query: { pages } }));
+    map['https://commons.wikimedia.org/w/api.php*'] = 'commons.json';
+    continue;
+  }
   for (const feed of src.feeds) {
     const sec = feed.section;
     let titles = stories[sec] || stories.World;

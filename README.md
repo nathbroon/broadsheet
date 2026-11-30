@@ -20,6 +20,10 @@ A personal newspaper: reputable, free-to-read sources laid out like a front page
 - Front-page weather from [Open-Meteo](https://open-meteo.com) (no key needed). It defaults to Aarhus, and you can pick a town or use your location in Settings.
 - Articles have a reading-progress bar, quick text-size buttons, the story's lead picture, and an "Up next" suggestion. Tap the update time in the header to check for a newer edition.
 
+## Comics
+
+The Comics section carries the latest **xkcd** strips with their hover text, licensed CC BY-NC 2.5 by Randall Munroe and reprinted non-commercially with credit. It also carries a **Punch cartoon of the day** from Wikimedia Commons, either public domain or CC BY (the Wellcome Collection scans), with a different year from 1845–1914 each day. Only openly licensed comics are included, because the site is public.
+
 ## Scotland
 
 The Scotland section draws on BBC Scotland and STV News (extracted and encrypted), the Guardian's Scotland coverage (full text via the API), and any story from other sources that is clearly about Scotland.
