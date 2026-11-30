@@ -201,14 +201,21 @@ function card(a, { size = 'normal', broaden = false, read } = {}) {
 // ---------------------------------------------------------------- views
 function ranked() {
   const read = readIds();
-  const arts = visible().map(a => ({ a, s: score(a, read), aff: affinity(a) }));
-  arts.sort((x, y) => y.s - x.s);
-  return { read, arts };
+  const all = visible().map(a => ({ a, s: score(a, read), aff: affinity(a) }));
+  all.sort((x, y) => y.s - x.s);
+  // Stories with no text in the app (Reuters, AP, failed extractions) go to the telegraph box, not the columns.
+  return { read, arts: all.filter(x => x.a.hasBody), wires: all.filter(x => !x.a.hasBody).map(x => x.a) };
+}
+function telegraph(list, n = 12) {
+  if (!list.length) return '';
+  return `<section class="col-section telegraph" aria-labelledby="tgHead"><h2 class="section-head" id="tgHead">By Electric Telegraph</h2>
+    <p class="tg-note">Headlines only — these papers do not furnish their full text. Each opens at the source.</p>
+    <ul>${list.slice(0, n).map(a => `<li><a href="${esc(a.url)}" target="_blank" rel="noopener" lang="${a.lang}">${esc(a.title)}</a> <span>— ${esc(a.sourceName)}, ${ago(a.published)}</span></li>`).join('')}</ul></section>`;
 }
 const sectionHead = (s, link = true) => `<h2 class="section-head">${link ? `<a href="#/s/${s}">${esc(vlabel(s))}</a>` : esc(vlabel(s))}</h2>`;
 
 function frontPage() {
-  const { read, arts } = ranked();
+  const { read, arts, wires } = ranked();
   const used = new Set();
   const take = (list, n) => { const out = []; for (const x of list) { if (out.length >= n) break; if (!used.has(x.a.id)) { used.add(x.a.id); out.push(x.a); } } return out; };
 
@@ -235,22 +242,24 @@ function frontPage() {
       <section class="col-section">${top.map(a => card(a, { size: 'normal', read })).join('<hr>')}</section>
       ${broaden.length ? `<section class="col-section" aria-label="Beyond your usual reading"><h2 class="section-head">${isNew() ? 'Also of Note' : 'Miscellaneous Intelligence'}</h2>
         ${broaden.map(a => card(a, { size: 'small', broaden: true, read })).join('<hr>')}</section>` : ''}
+      ${telegraph(wires)}
       ${sections.map(({ s, items }) => `<section class="col-section">${sectionHead(s)}${items.map(a => card(a, { size: 'small', read })).join('<hr>')}</section>`).join('')}
     </div>`;
 }
 
 function sectionPage(name) {
-  const { read, arts } = ranked();
+  const { read, arts, wires } = ranked();
   const list = arts.filter(x => x.a.section === name);
+  const sw = wires.filter(a => a.section === name);
   main.innerHTML = `<h2 class="page-head">${esc(vlabel(name))}</h2>
     ${list.length ? `<div class="lead-col solo">${card(list[0].a, { size: 'lead', read })}</div><div class="ornament" aria-hidden="true">❧</div>
-      <div class="columns">${list.slice(1).map(x => `<section class="col-section">${card(x.a, { size: 'normal', read })}</section>`).join('')}</div>`
-      : '<p class="empty">Nothing in this department in the present edition.</p>'}`;
+      <div class="columns">${list.slice(1).map(x => `<section class="col-section">${card(x.a, { size: 'normal', read })}</section>`).join('')}${telegraph(sw, 20)}</div>`
+      : sw.length ? `<div class="columns">${telegraph(sw, 20)}</div>` : '<p class="empty">Nothing in this department in the present edition.</p>'}`;
 }
 
 function sectionsIndex() {
   const counts = {};
-  visible().forEach(a => { counts[a.section] = (counts[a.section] || 0) + 1; });
+  visible().filter(a => a.hasBody).forEach(a => { counts[a.section] = (counts[a.section] || 0) + 1; });
   main.innerHTML = `<h2 class="page-head">Contents</h2>
     <ol class="contents">${state.edition.sections.map(s => `<li><a href="#/s/${s}"><span>${esc(vlabel(s))}</span><span class="leader" aria-hidden="true"></span><span>${counts[s] || 0} articles</span></a></li>`).join('')}</ol>`;
 }

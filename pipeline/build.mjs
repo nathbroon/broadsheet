@@ -271,11 +271,13 @@ function cluster(items, order) {
   const clusters = [];
   for (const it of items) {
     it._tok = tokens(it.title);
-    const hit = clusters.find(c => c.some(o => {
-      if (o.source === it.source) return false;
+    // Compare with each cluster's first story only, so clusters can't snowball through chains of loose matches.
+    const hit = clusters.find(c => {
+      const o = c[0];
+      if (c.some(x => x.source === it.source)) return false;
       const { j, inter } = jaccard(o._tok, it._tok);
-      return j >= 0.5 || (inter >= 4 && j >= 0.3);
-    }));
+      return j >= 0.5 || (inter >= 4 && j >= 0.35);
+    });
     hit ? hit.push(it) : clusters.push([it]);
   }
   const rank = { full: 0, extract: 1, summary: 2 };
