@@ -114,5 +114,61 @@ for (const src of cfg.sources) {
   }
 }
 // One page that fails extraction (too short)
+
+// Guardian tag queries: comment, leaders, letters, obituaries (and an empty Scotland list).
+const gTag = (kind, list) => list.map((t, i) => ({ type: 'article', sectionId: kind === 'obituary' ? 'books' : 'commentisfree', webTitle: t,
+  webUrl: `https://www.theguardian.com/${kind}/2026/nov/30/t-${n++}`, webPublicationDate: d(i + 2).toISOString(),
+  fields: { headline: t, standfirst: `<p>${kind === 'obituary' ? 'A life remembered' : 'An argument'}: ${t.toLowerCase()}.</p>`, byline: kind === 'leader' ? '' : 'Guardian writer', body: lorem(7) } }));
+for (const [tag, kind, list] of [
+  ['uk%2Fscotland', 'x', []],
+  ['tone%2Fcomment', 'comment', ['The case for slower news is stronger than ever', 'Cities should be built for walking, not parking', 'Why we must protect public libraries']],
+  ['tone%2Feditorials', 'leader', ['The Guardian view on winter energy bills: help must reach the poorest', 'The Guardian view on science funding: a budget for the long term']],
+  ['tone%2Fletters', 'letters', ['The joy of handwritten letters in a digital age']],
+  ['tone%2Fobituaries', 'obituary', ['Margaret Hale obituary', 'Thomas Ferrars obituary', 'Ada Lovell obituary']]]) {
+  const f = `g-${tag.replace('%2F', '-')}.json`;
+  await fs.writeFile(path.join(dir, f), JSON.stringify({ response: { results: gTag(kind, list) } }));
+  map[`https://content.guardianapis.com/search?tag=${tag}*`] = f;
+}
+// The back pages (Wikipedia, Wikiquote, ECB rates), in the shapes those services return.
+const today = new Date(); const pd = x => String(x).padStart(2, '0');
+const ymd = `${today.getUTCFullYear()}/${pd(today.getUTCMonth() + 1)}/${pd(today.getUTCDate())}`, md = ymd.slice(5);
+const wp = (title, desc, thumb = true) => ({ title: title.replace(/ /g, '_'), titles: { normalized: title }, description: desc, extract: `${title} is ${desc}. `.repeat(6),
+  content_urls: { desktop: { page: `https://en.wikipedia.org/wiki/${title.replace(/ /g, '_')}` } }, thumbnail: thumb ? { source: 'https://upload.example/thumb.jpg', width: 320, height: 240 } : undefined });
+await fs.writeFile(path.join(dir, 'wp-featured.json'), JSON.stringify({
+  tfa: wp('Hedgehog', 'a small spiny mammal'),
+  mostread: { articles: ['Winter solstice', 'Main Page', 'Aurora', 'Danish krone', 'Saint Andrew', 'Advent calendar', 'Mince pie', 'Ada Lovelace', 'Halley\'s Comet', 'Glasgow', 'Tycho Brahe', 'Fjord']
+    .map((t, k) => ({ ...wp(t, 'a subject people read about today', k % 2 === 0), views: 400000 - k * 23000, rank: k + 1, namespace: { id: 0 } })) },
+  image: { title: 'File:Sample harbour at dawn.jpg', thumbnail: { source: 'https://upload.example/potd.jpg', width: 640, height: 427 }, image: { source: 'https://upload.example/potd-full.jpg' },
+    file_page: 'https://commons.wikimedia.org/wiki/File:Sample_harbour_at_dawn.jpg', artist: { text: 'A. Photographer' }, license: { type: 'CC BY-SA 4.0' },
+    description: { text: 'Fishing boats in a small harbour at dawn, with frost on the quay.' } },
+  onthisday: [[1872, 'The first international football match is played, between Scotland and England in Glasgow.'], [1934, 'The Flying Scotsman becomes the first steam locomotive officially recorded at 100 mph.'],
+    [1966, 'Barbados gains independence from the United Kingdom.'], [2004, 'A sample event happens for the test edition.'], [1803, 'An older sample event.']]
+    .map(([year, text]) => ({ year, text, pages: [wp(text.split(' ').slice(1, 3).join(' '), 'an event')] })),
+  news: [{ story: '<!--Nov 29--> A <b><a href="./X">sample news story</a></b> appears in the Wikipedia news box.', links: [wp('Sample news', 'news')] }],
+}));
+map[`https://en.wikipedia.org/api/rest_v1/feed/featured/${ymd}`] = 'wp-featured.json';
+for (const kind of ['births', 'deaths']) {
+  const people = [[1667, 'Jonathan Swift, Irish satirist'], [1835, 'Mark Twain, American author'], [1874, 'Winston Churchill, British prime minister'], [1874, 'Lucy Maud Montgomery, Canadian author'],
+    [1906, 'Sample Person, chemist'], [1950, 'Another Person, singer'], [1700, 'Old Person, botanist']].map(([year, text]) => ({ year, text, pages: [wp(text.split(',')[0], 'a person', year % 2 === 0)] }));
+  await fs.writeFile(path.join(dir, `wp-${kind}.json`), JSON.stringify({ [kind]: people }));
+  map[`https://en.wikipedia.org/api/rest_v1/feed/onthisday/${kind}/${md}`] = `wp-${kind}.json`;
+}
+await fs.writeFile(path.join(dir, 'wp-deaths-month.txt'), `{{Short description|None}}
+==${['January','February','March','April','May','June','July','August','September','October','November','December'][today.getUTCMonth()]}==
+===1===
+*[[Jane Sample]], 91, British novelist (''[[Sample Novel]]''), heart failure.<ref>{{cite news|title=x}}</ref>
+*[[John Example (footballer, born 1940)|John Example]], 85, Scottish footballer ([[Celtic F.C.|Celtic]], [[Scotland national football team|national team]]).<ref name="a"/>
+===2===
+*[[Kirsten Prøve]], 78, Danish architect, cancer.<ref>x</ref>
+*[[Lars Eksempel]], 66, Norwegian [[politician]], [[Storting|MP]] (1993–2005).
+*[[Ren Test]], 102, Chinese physicist and academic.
+`);
+map['https://en.wikipedia.org/w/index.php?title=Deaths_in_*'] = 'wp-deaths-month.txt';
+await fs.writeFile(path.join(dir, 'wq.json'), JSON.stringify({ parse: { title: 'Wikiquote:Quote of the day', text: '<div class="mw-parser-output"><table><tr><td><b>Simplicity is the ultimate sophistication, said the sample.</b></td></tr><tr><td>~ <a href="/wiki/X">Sample Author</a> ~</td></tr></table></div>' } }));
+map['https://en.wikiquote.org/w/api.php*'] = 'wq.json';
+const rates = {}; for (let k = 40; k >= 0; k--) { if ([0, 6].includes(new Date(Date.now() - k * 864e5).getUTCDay())) continue;
+  const w = 1 + Math.sin(k / 5) * 0.01; rates[new Date(Date.now() - k * 864e5).toISOString().slice(0, 10)] = { EUR: 0.134 * w, GBP: 0.1115 / w, USD: 0.1555 * w, NOK: 1.572 / w, SEK: 1.468 * w, CHF: 0.125, JPY: 23.4 * w }; }
+await fs.writeFile(path.join(dir, 'fx.json'), JSON.stringify({ amount: 1, base: 'DKK', rates }));
+map['https://api.frankfurter.dev/v1/*'] = 'fx.json';
 await fs.writeFile(path.join(dir, 'map.json'), JSON.stringify(map, null, 1));
 console.log(`fixtures written: ${Object.keys(map).length}`);

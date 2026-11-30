@@ -19,13 +19,14 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 import { Readability } from '@mozilla/readability';
 import sanitizeHtml from 'sanitize-html';
 import { beetonItems } from './kitchen.mjs';
+import { buildExtras } from './extras.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const OUT = path.resolve(ROOT, process.env.OUT_DIR || 'site');
 const CACHE_FILE = path.join(ROOT, '.cache', 'articles.json');
 const config = JSON.parse(await fs.readFile(path.join(ROOT, 'sources.json'), 'utf8'));
 const S = config.settings;
-const SECTIONS = ['World', 'UK', 'Scotland', 'Denmark', 'Science', 'Technology', 'Business', 'Culture', 'Longreads', 'Comics', 'Kitchen'];
+const SECTIONS = ['World', 'UK', 'Scotland', 'Denmark', 'Science', 'Technology', 'Business', 'Culture', 'Opinion', 'Longreads', 'Obituaries', 'Comics', 'Kitchen'];
 
 const fixtures = process.env.FIXTURES
   ? JSON.parse(await fs.readFile(process.env.FIXTURES, 'utf8')) : null;
@@ -34,8 +35,8 @@ const virtualConsole = new VirtualConsole(); // silence jsdom CSS noise
 // ---------- fetching ----------
 async function fetchText(url, { accept = '*/*' } = {}) {
   if (fixtures) {
-    const f = fixtures[url] || (url.startsWith('https://content.guardianapis.com/') && fixtures.__guardian)
-      || Object.entries(fixtures).find(([k]) => k.endsWith('*') && url.startsWith(k.slice(0, -1)))?.[1];
+    const f = fixtures[url] || Object.entries(fixtures).find(([k]) => k.endsWith('*') && url.startsWith(k.slice(0, -1)))?.[1]
+      || (url.startsWith('https://content.guardianapis.com/') && fixtures.__guardian);
     if (!f) throw new Error('no fixture');
     return fs.readFile(path.resolve(path.dirname(process.env.FIXTURES), f), 'utf8');
   }
@@ -263,7 +264,8 @@ async function fromGuardian(src) {
       };
     });
     for (const extra of src.extraTags || []) {
-      const eq = new URLSearchParams({ tag: extra.tag, 'order-by': 'newest', 'page-size': '15',
+      if (!fixtures) await sleep(1100); // the Open Platform allows one call a second
+      const eq = new URLSearchParams({ tag: extra.tag, 'order-by': 'newest', 'page-size': String(extra.pageSize || 15),
         'show-fields': 'headline,standfirst,trailText,byline,body,wordcount,thumbnail', 'api-key': key || 'test' });
       try {
         const ej = JSON.parse(await fetchText(`https://content.guardianapis.com/search?${eq}`));
@@ -271,13 +273,15 @@ async function fromGuardian(src) {
           if (r.type !== 'article') continue;
           const f = r.fields || {};
           const have = items.find(x => x.url === r.webUrl);
-          if (have) { have.section = extra.section; continue; }
+          if (have) { have.section = extra.section; if (extra.tone) { have.tone = extra.tone; have.keepDays = extra.keepDays; } continue; }
           items.push({ url: r.webUrl, title: plain(f.headline || r.webTitle), standfirst: trimSummary(f.standfirst || f.trailText || ''), source: src.id,
-            section: extra.section, position: 0.4, byline: plain(f.byline || ''), published: r.webPublicationDate, image: null, fullHtml: f.body || '', lang: 'en' });
+            section: extra.section, position: 0.4, byline: plain(f.byline || ''), published: r.webPublicationDate, image: null, fullHtml: f.body || '', lang: 'en',
+            tone: extra.tone, keepDays: extra.keepDays });
         }
-      } catch (e) { /* extra coverage is a bonus */ }
+      } catch (e) { console.log(`  Guardian ${extra.tag}: ${e.message}`); }
     }
     if (src.longreadTag) {
+      if (!fixtures) await sleep(1100);
       const from = new Date(Date.now() - S.longreadMaxAgeDays * 864e5).toISOString().slice(0, 10);
       const lq = new URLSearchParams({ tag: src.longreadTag, 'from-date': from, 'order-by': 'newest', 'page-size': '10',
         'show-fields': 'headline,standfirst,trailText,byline,body,wordcount,thumbnail', 'api-key': key || 'test' });
@@ -420,10 +424,12 @@ async function main() {
   all = all.filter(it => {
     if (seen.has(it.url)) return false; seen.add(it.url);
     const t = Date.parse(it.published);
-    return !!it.kind || !Number.isFinite(t) || t >= (it.long ? Date.now() - S.longreadMaxAgeDays * 864e5 : cutoff);
+    return !!it.kind || !Number.isFinite(t) || t >= (it.long ? Date.now() - S.longreadMaxAgeDays * 864e5 : it.keepDays ? Date.now() - it.keepDays * 864e5 : cutoff);
   });
 
-  const clusters = [...cluster(all.filter(it => !it.kind), order), ...all.filter(it => it.kind).map(it => [it])];
+  // Comics, recipes, comment and obituaries stand alone: they are never merged with news reports.
+  const alone = it => it.kind || it.tone;
+  const clusters = [...cluster(all.filter(it => !alone(it)), order), ...all.filter(alone).map(it => [it])];
 
   // Bodies: full-text sources clean the supplied HTML; extract sources fetch the page
   // (only the lead item of each cluster, and cached across runs).
@@ -463,8 +469,8 @@ async function main() {
       lang: it.lang, outlets, raw,
       readingMinutes: it.kind === 'comic' ? 1 : it.kind === 'recipe' ? it.minutes : words ? Math.max(1, Math.round(words / 230)) : 0,
       hasBody: !!it.body, encrypted: !!(it.body && it.mode === 'extract'),
-      long: !it.kind && !!(it.body && (c.some(x => x.long) || words / 230 >= S.longreadMinutes)),
-      kind: it.kind || undefined,
+      long: !it.kind && !it.tone && !!(it.body && (c.some(x => x.long) || words / 230 >= S.longreadMinutes)),
+      kind: it.kind || undefined, tone: it.tone || undefined,
       keywords: keywords(it.title, it.standfirst),
       alsoIn: c.slice(1).map(x => ({ source: x.source, name: byId[x.source].name, url: x.url, title: x.title })),
       _body: it.body,
@@ -482,9 +488,12 @@ async function main() {
     await fs.writeFile(path.join(OUT, 'data', 'a', `${a.id}.json`), JSON.stringify(payload));
     delete a._body;
   }
+  const { extras, log: extrasLog } = await buildExtras({ fetchText }).catch(e => ({ extras: null, log: [`failed: ${e.message}`] }));
+  console.log(`\nMiscellany: ${extrasLog.join(' · ')}`);
+  if (extras) console.log(`  quotes ${extras.quotes?.length || 0}${extras.quotes?.[0]?.wq ? ' (incl. Wikiquote)' : ''}, most read ${extras.mostread?.length || 0}, on this day ${extras.onthisday?.length || 0}, born ${extras.born?.length || 0}, died ${extras.died?.length || 0}, recent deaths ${extras.deaths?.length || 0}, rates ${extras.markets?.rates.length || 0}, picture ${extras.picture ? 'yes' : 'no'}, featured ${extras.featured ? 'yes' : 'no'}`);
   const edition = {
     generated: new Date().toISOString(), id: idFor(String(Date.now())),
-    sections: SECTIONS, sources: status, crypto: cryp ? cryp.meta : null, articles,
+    sections: SECTIONS, sources: status, crypto: cryp ? cryp.meta : null, articles, extras,
   };
   await fs.writeFile(path.join(OUT, 'data', 'edition.json'), JSON.stringify(edition));
 

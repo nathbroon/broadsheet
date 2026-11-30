@@ -106,3 +106,9 @@ body.reading .deco-mast { padding: 6px 0 4px; } body.reading .deco-mast p, body.
 .late-extra { display: table; }
 .deco-item .headline { overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
 .dsize-lead .headline { text-wrap: balance; }
+/* Art Deco: odds and ends in ruled boxes */
+.misc-band-h { font-family: var(--head); text-transform: uppercase; text-align: center; font-size: 2rem; letter-spacing: .04em; border-top: 3px solid var(--ink); border-bottom: 3px solid var(--ink); padding: 6px 0; }
+.misc-box { background: transparent; border: 1.5px solid var(--line); border-radius: 0; }
+.misc-h { font-family: var(--head); font-size: 1rem; letter-spacing: .1em; text-align: center; border-bottom: 1px solid var(--line); }
+.misc-quotes blockquote { font-family: var(--serifb); }
+.misc-featured h4 { font-family: var(--head); text-transform: uppercase; }

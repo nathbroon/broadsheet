@@ -118,6 +118,7 @@ async function loadEdition({ bust = false } = {}) {
   state.edition = await res.json();
   state.offlineSaved = +res.headers.get('X-Broadsheet-Saved') || 0;
   state.byId = Object.fromEntries(state.edition.articles.map(a => [a.id, a]));
+  if (state.edition.extras && !state.edition.sections.includes('Miscellany')) state.edition.sections.push('Miscellany');
   state.tt = null; // teletext page numbers are per edition
   if (state.edition.crypto?.salt !== state.keyCache?.salt) state.keyCache = null;
   // Prefetch article text in the background so the whole edition is readable offline.
@@ -168,6 +169,7 @@ async function saveOffline(onProgress, { pictures = true } = {}) {
   const cache = await caches.open(OFFLINE_CACHE);
   const key = await getKey().catch(() => null);
   const imgs = new Set(arts.map(a => a.image).filter(Boolean));
+  [ed.extras?.picture?.src, ed.extras?.featured?.thumb].filter(Boolean).forEach(u => imgs.add(u)); // the Miscellany's pictures too
   let done = 0, failed = 0;
   const total = arts.length;
   let i = 0;
@@ -223,9 +225,13 @@ function ago(iso) {
 
 // Longreads is a section of its own made from every long piece, whatever its home section.
 const inSection = (a, s) => s === 'Longreads' ? !!a.long : a.section === s;
+// Comment pieces are labelled as such, with the writer's name, so they're never mistaken for reporting.
+const secTag = a => a.tone === 'leader' ? 'Leader' : a.tone === 'letters' ? 'Letters' : a.tone === 'obituary' ? 'Obituary'
+  : a.tone === 'comment' ? `Opinion${a.byline ? ` · ${a.byline}` : ''}` : a.section;
 const SEC_KEY = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const VICTORIAN = { World: 'Foreign Intelligence', UK: 'Home News', Denmark: 'Danish Affairs', Science: 'Science & Discovery',
-  Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters', Longreads: 'The Long Read', Scotland: 'Scottish Affairs', Comics: 'Cartoons & Comic Cuts', Kitchen: 'Household Management' };
+  Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters', Longreads: 'The Long Read', Scotland: 'Scottish Affairs', Comics: 'Cartoons & Comic Cuts', Kitchen: 'Household Management',
+  Opinion: 'Leaders & Opinion', Obituaries: 'Obituaries', Miscellany: 'The Miscellany' };
 const darkNow = () => state.prefs.theme === 'dark' || (state.prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 const ORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const dayOfYear = d => Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
@@ -254,7 +260,7 @@ function ranked() {
 function plan({ top: nTop = 4, broaden: nB = 4, perSection = 4 } = {}) {
   const r = ranked(); const used = new Set();
   const take = (list, n) => { const out = []; for (const x of list) { if (out.length >= n) break; if (!used.has(x.a.id)) { used.add(x.a.id); out.push(x.a); } } return out; };
-  const news = r.arts.filter(x => !x.a.kind); // comics and recipes never lead the paper
+  const news = r.arts.filter(x => !x.a.kind && !x.a.tone); // comics, recipes, comment and obituaries never lead the paper
   const unread = news.filter(x => !r.read.has(x.a.id));
   const lead = take(unread, 1)[0] || take(news, 1)[0];
   const brief = unread.filter(x => x.a !== lead).slice(0, 5).map(x => x.a);
@@ -280,13 +286,14 @@ async function refreshWeather(force = false) {
   state.wx = wx;
   const el = document.getElementById('wx');
   if (el) el.innerHTML = L().weather(wx);
+  document.querySelectorAll('.misc-box.mb-almanac').forEach(b => { b.innerHTML = `<h3 class="misc-h">${esc(ML('almanac'))}</h3>${MISC_PARTS.almanac()}`; });
 }
 const hoursStrip = wx => `<div class="wx-hours" aria-label="Next hours">${wx.hours.map(h => `<span><small>${h.time}</small>${wxIcon(h.kind, 18)}<b>${h.temp}°</b>${h.p >= 30 ? `<em>${h.p}%</em>` : '<em></em>'}</span>`).join('')}</div>`;
 const refreshBtn = (text, cls = 'refresh') => `<button class="${cls}" data-refresh title="Check for a newer edition">${text}</button>`;
 
 
 // Teletext page numbers: stories 101–189 in front-page order; sections on fixed pages.
-const TT_SECTIONS = { World: 210, UK: 220, Scotland: 225, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270, Longreads: 280, Comics: 290, Kitchen: 300 };
+const TT_SECTIONS = { World: 210, UK: 220, Scotland: 225, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270, Opinion: 275, Longreads: 280, Obituaries: 285, Comics: 290, Kitchen: 300, Miscellany: 500 };
 function ttAssign(list) {
   state.tt ||= { byId: {}, byNum: {}, next: 101 };
   for (const a of list) {
@@ -323,6 +330,119 @@ function comicCard(a, read, small = false) {
     <div class="meta"><span>${esc(small ? 'Tap to see it full size' : a.standfirst ? 'Tap for the caption' : a.sourceName)}</span>${actions(a)}</div></article>`;
 }
 
+
+// ---------------------------------------------------------------- the Miscellany (back-page ephemera)
+// Quotations, top tens, anniversaries, deaths, the almanac, the exchanges and a picture: built from edition.extras
+// (Wikipedia, Wikiquote, ECB rates) plus things worked out here (most-covered stories, moon, sun, calendar).
+const MISC_LABELS = {
+  default: { quotes: 'Three quotes for today', top: 'Top 10 stories', read: 'Most read on Wikipedia', otd: 'On this day', born: 'Born today', died: 'Died on this day',
+    deaths: 'Recent deaths', almanac: 'Almanac', fx: 'Currencies', picture: 'Picture of the day', featured: 'Featured article', news: 'In the news', more: 'More in the Miscellany', band: 'Miscellany' },
+  victorian: { quotes: 'Sayings of the Day', top: 'The Ten Most Reported', read: 'Most Consulted in the Encyclopaedia', otd: 'On This Day in Former Years', born: 'Born This Day',
+    died: 'Died This Day', deaths: 'Deaths Lately Announced', almanac: 'The Almanack', fx: 'The Exchanges', picture: 'Picture of the Day', featured: 'From the Encyclopaedia',
+    news: 'Intelligence in Brief', more: 'Further miscellany within', band: 'The Miscellany' },
+  briefing: { quotes: 'Three quotes', more: 'Open the Miscellany', band: 'Miscellany' },
+  signal: { quotes: 'Quotes', top: 'Top 10 · most covered', read: 'Top 10 · Wikipedia', fx: 'DKK rates', band: 'Data & miscellany' },
+  river: { quotes: 'Quotes', band: 'Miscellany' },
+  deco: { quotes: 'Wise Words', top: 'The Top Ten', read: 'What the World Is Reading', otd: 'Yesteryear', deaths: 'Passed Away', almanac: 'Almanac', fx: 'Money Markets', band: 'Odds & Ends' },
+  teletext: { band: 'MISCELLANY P500' },
+  wire: { band: 'BC-MISCELLANY' },
+  sunday: { quotes: 'Quotes of the day', top: 'The top ten', read: 'What everyone is reading', otd: 'This day in history', deaths: 'Lives remembered', fx: 'Money', band: 'Bits & pieces' },
+};
+const ML = k => { const look = state.prefs.look; const v = MISC_LABELS[look]?.[k] || MISC_LABELS.default[k];
+  return look === 'teletext' || look === 'wire' ? v.toUpperCase() : v; };
+const extLink = (url, text) => url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${text}</a>` : text;
+
+// The moon, worked out from a known new moon (6 Jan 2000, 18:14 UTC) and the mean synodic month.
+function moonPhase(d = new Date()) {
+  const syn = 29.530588853, days = (d - Date.UTC(2000, 0, 6, 18, 14)) / 864e5;
+  const p = ((days / syn) % 1 + 1) % 1;
+  const names = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+  const toFull = ((0.5 - p + 1) % 1) * syn, toNew = ((1 - p) % 1) * syn;
+  return { p, name: names[Math.round(p * 8) % 8], lit: Math.round((1 - Math.cos(2 * Math.PI * p)) / 2 * 100),
+    nextFull: new Date(d.getTime() + toFull * 864e5), nextNew: new Date(d.getTime() + toNew * 864e5) };
+}
+function moonSvg(phase, size = 34) {
+  // On paper the shadowed part is inked; on a dark screen the lit part glows.
+  const p = darkNow() ? phase : (phase + 0.5) % 1;
+  const r = 10, k = Math.cos(2 * Math.PI * p), wax = p < 0.5;
+  const lit = p < 0.02 || p > 0.98 ? '' : p > 0.48 && p < 0.52 ? `<circle r="${r}" fill="currentColor"/>`
+    : `<path fill="currentColor" d="M0,${-r} A${r},${r} 0 0 ${wax ? 1 : 0} 0,${r} A${(Math.abs(k) * r).toFixed(2)},${r} 0 0 ${wax ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0)} 0,${-r} Z"/>`;
+  return `<svg class="moon" width="${size}" height="${size}" viewBox="-11 -11 22 22" aria-hidden="true"><circle r="${r}" fill="none" stroke="currentColor" stroke-width=".8" opacity=".55"/>${lit}</svg>`;
+}
+const isoWeek = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
+  return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7); };
+const mins = s => { const [h, m] = String(s || '').split(':').map(Number); return h * 60 + m; };
+function almanac(now = new Date()) {
+  const y = now.getFullYear(), leap = (y % 4 === 0 && y % 100) || y % 400 === 0;
+  const xmas = new Date(y, 11, 25), toXmas = Math.ceil((xmas - new Date(y, now.getMonth(), now.getDate())) / 864e5);
+  const moon = moonPhase(now); const wx = state.wx;
+  const len = wx?.sunrise && wx?.sunset ? mins(wx.sunset) - mins(wx.sunrise) : null;
+  return { day: dayOfYear(now), of: leap ? 366 : 365, week: isoWeek(now), toXmas: toXmas >= 0 ? toXmas : null, moon,
+    sunrise: wx?.sunrise, sunset: wx?.sunset, place: wx?.name, daylen: len > 0 ? `${Math.floor(len / 60)} h ${len % 60} min` : null };
+}
+function sparkSvg(vals, w = 64, h = 18) {
+  if (!vals?.length) return '';
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const pts = vals.map((v, k) => `${(k / (vals.length - 1) * w).toFixed(1)},${(h - 1 - (v - lo) / span * (h - 2)).toFixed(1)}`).join(' ');
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+}
+const shortDate = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+// The most widely covered stories in this edition (news only).
+const topTen = () => visible().filter(a => a.hasBody && !a.kind && !a.tone)
+  .sort((a, b) => (b.outlets - a.outlets) || (b.importance - a.importance)).slice(0, 10);
+
+const MISC_PARTS = {
+  quotes: x => x.quotes?.length && `<ul class="misc-quotes">${x.quotes.map(q => `<li><blockquote>${esc(q.text)}</blockquote>
+      <cite>${extLink(q.url, esc(q.by))}${q.source ? `, <span>${esc(q.source)}</span>` : ''}</cite></li>`).join('')}</ul>`,
+  top: () => { const t = topTen(); return t.length && `<ol class="misc-list misc-top">${t.map(a => `<li><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a>${a.outlets > 1 ? ` <span>${a.outlets} outlets</span>` : ''}</li>`).join('')}</ol>`; },
+  read: x => x.mostread?.length && `<ol class="misc-list misc-read">${x.mostread.map(a => `<li>${extLink(a.url, esc(a.title))}${a.desc ? ` <span>${esc(a.desc)}</span>` : ''}</li>`).join('')}</ol>`,
+  otd: (x, full) => x.onthisday?.length && `<ul class="misc-years">${x.onthisday.slice(0, full ? 8 : 4).map(e => `<li><b>${e.year}</b> ${extLink(e.url, esc(e.text))}</li>`).join('')}</ul>`,
+  born: x => x.born?.length && `<ul class="misc-years">${x.born.map(e => `<li><b>${e.year}</b> ${extLink(e.url, esc(e.text))}</li>`).join('')}</ul>`,
+  died: x => x.died?.length && `<ul class="misc-years">${x.died.map(e => `<li><b>${e.year}</b> ${extLink(e.url, esc(e.text))}</li>`).join('')}</ul>`,
+  deaths: (x, full) => {
+    const obits = visible().filter(a => a.tone === 'obituary' && a.hasBody).slice(0, full ? 6 : 2);
+    const list = (x.deaths || []).slice(0, full ? 14 : 6);
+    if (!list.length && !obits.length) return '';
+    return `${obits.length ? `<ul class="misc-obits">${obits.map(a => `<li><a href="#/a/${a.id}">${esc(a.title.replace(/ obituary$/i, ''))}</a> <span>${esc(a.standfirst)}</span></li>`).join('')}</ul>` : ''}
+      <ul class="misc-deaths">${list.map(p => `<li>${extLink(p.url, `<b>${esc(p.name)}</b>`)}${p.age ? `, ${p.age}` : ''}, ${esc(p.who)} <span>${shortDate(p.date)}</span></li>`).join('')}</ul>
+      ${visible().some(a => a.tone === 'obituary') ? `<a class="misc-more" href="#/s/Obituaries">${esc(L().label('Obituaries'))} →</a>` : ''}`;
+  },
+  almanac: () => { const a = almanac(); const m = a.moon; const nf = m.nextFull.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    return `<div class="misc-almanac">${moonSvg(m.p)}<dl>
+      <div><dt>Day</dt><dd>${a.day} of ${a.of} · week ${a.week}</dd></div>
+      ${a.sunrise ? `<div><dt>Sun${a.place ? ` · ${esc(a.place)}` : ''}</dt><dd>rises ${a.sunrise}, sets ${a.sunset}${a.daylen ? ` · ${a.daylen} of daylight` : ''}</dd></div>` : ''}
+      <div><dt>Moon</dt><dd>${m.name}, ${m.lit}% lit · ${m.name === 'Full moon' ? 'new moon' : 'full moon'} ${m.name === 'Full moon' ? m.nextNew.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : nf}</dd></div>
+      ${a.toXmas ? `<div><dt>Christmas</dt><dd>${a.toXmas} day${a.toXmas === 1 ? '' : 's'} to go</dd></div>` : a.toXmas === 0 ? '<div><dt>Today</dt><dd>Merry Christmas</dd></div>' : ''}
+    </dl></div>`; },
+  fx: x => x.markets?.rates?.length && `<table class="misc-fx"><caption>Kroner per unit · ECB, ${shortDate(x.markets.date)}</caption><tbody>${x.markets.rates.map(r => `<tr>
+      <th scope="row">${r.unit > 1 ? r.unit + ' ' : ''}${r.code}</th><td class="fx-rate">${r.rate.toFixed(r.rate < 1 ? 4 : 3)}</td>
+      <td class="fx-ch ${r.change > 0 ? 'up' : r.change < 0 ? 'down' : ''}">${r.change > 0 ? '▲' : r.change < 0 ? '▼' : '='} ${Math.abs(r.change).toFixed(2)}%</td>
+      <td class="fx-spark" title="Last 30 working days">${sparkSvg(r.spark)}</td></tr>`).join('')}</tbody></table>`,
+  picture: x => x.picture?.src && `<figure class="misc-picture">${extLink(x.picture.url, `<img src="${esc(x.picture.src)}" alt="${esc(x.picture.desc || x.picture.title)}" loading="lazy"${x.picture.w ? ` width="${x.picture.w}" height="${x.picture.h}"` : ''}>`)}
+      <figcaption>${esc(x.picture.desc || x.picture.title)} <span>${esc([x.picture.artist, x.picture.licence].filter(Boolean).join(' · '))}</span></figcaption></figure>`,
+  featured: x => x.featured && `<div class="misc-featured">${x.featured.thumb ? `<img src="${esc(x.featured.thumb)}" alt="" loading="lazy">` : ''}
+      <h4>${extLink(x.featured.url, esc(x.featured.title))}</h4><p>${esc(x.featured.extract)}</p></div>`,
+  news: x => x.inthenews?.length && `<ul class="misc-list misc-news">${x.inthenews.map(n => `<li>${extLink(n.url, esc(n.text))}</li>`).join('')}</ul>`,
+};
+const MISC_FRONT = ['quotes', 'top', 'almanac', 'otd', 'fx', 'deaths', 'read'];
+const MISC_FULL = ['quotes', 'top', 'read', 'almanac', 'picture', 'otd', 'born', 'died', 'deaths', 'fx', 'featured', 'news'];
+function miscBoxes(keys, full) {
+  const x = state.edition.extras || {};
+  return keys.map(k => { const html = MISC_PARTS[k](x, full); return html ? `<section class="misc-box mb-${k}"><h3 class="misc-h">${esc(ML(k))}</h3>${html}</section>` : ''; }).join('');
+}
+const miscCredits = () => (state.edition.extras?.credits || []).length ? `<p class="misc-credits">${state.edition.extras.credits.map(esc).join(' · ')}. Top 10 stories and the almanac are worked out from this edition.</p>` : '';
+// A band for the bottom of each front page, and a whole page of it.
+function miscBand() {
+  if (!state.edition.extras && !topTen().length) return '';
+  return `<section class="misc-band" data-sec="miscellany" aria-label="${esc(ML('band'))}"><h2 class="misc-band-h"><a href="#/s/Miscellany">${esc(ML('band'))}</a></h2>
+    <div class="misc-grid">${miscBoxes(MISC_FRONT, false)}</div><a class="misc-more misc-all" href="#/s/Miscellany">${esc(ML('more'))} →</a></section>`;
+}
+function miscPage() {
+  const look = state.prefs.look;
+  const head = look === 'teletext' ? `<h2 class="page-head">MISCELLANY <span>P500</span></h2>` : look === 'wire' ? `<div class="slug desk">DESK: MISCELLANY</div>` : `<h2 class="page-head">${esc(L().label('Miscellany'))}</h2>`;
+  return `<div class="${look === 'wire' ? 'paper ' : ''}misc-page" data-sec="miscellany">${head}<div class="misc-grid misc-full">${miscBoxes(MISC_FULL, true)}</div>${miscCredits()}</div>`;
+}
+
 // ---------------------------------------------------------------- formats
 const LOOKS = {
   victorian: {
@@ -351,7 +471,7 @@ const LOOKS = {
       const img = size === 'lead' && a.image ? `<img class="engraving" src="${esc(a.image)}" alt="" loading="lazy">` : '';
       const meta = [a.readingMinutes ? `${a.readingMinutes} min.` : '', ago(a.published), a.outlets > 1 ? `${a.outlets} papers` : ''].filter(Boolean).join(' · ');
       return `<article class="item item-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">${img}
-        <div class="kicker">${broaden ? '<b>Beyond your usual</b> · ' : ''}${esc(a.sourceName)}</div>
+        <div class="kicker">${broaden ? '<b>Beyond your usual</b> · ' : ''}${a.tone === 'leader' ? '<b>Leading Article</b> · ' : a.tone === 'comment' && a.byline ? `<b>${esc(a.byline)}</b> · ` : a.tone === 'obituary' ? '<b>Obituary</b> · ' : ''}${esc(a.sourceName)}</div>
         <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
         ${a.standfirst && size !== 'small' ? `<p class="deck" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
         <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div></article>`;
@@ -379,7 +499,7 @@ const LOOKS = {
             ${p.broaden.map(a => L.card(a, { size: 'small', broaden: true, read })).join('')}</section>` : ''}
           ${p.sections.map(({ s, items }) => `<section class="col-section"><h2 class="section-head"><a href="#/s/${s}">${esc(L.label(s))}</a></h2>${items.map(a => L.card(a, { size: 'small', read })).join('')}</section>`).join('')}
           ${L.telegraph(p.wires)}
-        </div>`;
+        </div>${miscBand()}`;
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
@@ -415,7 +535,7 @@ const LOOKS = {
       const img = size === 'lead' && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
       const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published)].filter(Boolean).join(' · ');
       return `<article class="item card card-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="${SEC_KEY(a.section)}">${img}
-        <div class="card-top"><span class="tag">${esc(a.section)}</span>${broaden ? '<span class="tag tag-quiet">Beyond your usual</span>' : ''}${a.outlets > 1 ? `<span class="outlets">${a.outlets} outlets</span>` : ''}</div>
+        <div class="card-top"><span class="tag">${esc(secTag(a))}</span>${broaden ? '<span class="tag tag-quiet">Beyond your usual</span>' : ''}${a.outlets > 1 ? `<span class="outlets">${a.outlets} outlets</span>` : ''}</div>
         <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
         ${a.standfirst && size !== 'small' ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
         <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div></article>`;
@@ -436,7 +556,7 @@ const LOOKS = {
         <div class="lead-row">${L.card(p.lead, { size: 'lead', read })}<div class="pair">${p.top.map(a => L.card(a, { size: 'small', read })).join('')}</div></div>
         ${p.broaden.length ? `<section class="block"><h2 class="block-head">${isNew() ? 'Also important today' : 'Beyond your usual reading'}</h2>${row(p.broaden)}</section>` : ''}
         ${p.sections.map(({ s, items }) => `<section class="block"><h2 class="block-head"><a href="#/s/${s}">${s}<span aria-hidden="true"> ›</span></a></h2>${row(items)}</section>`).join('')}
-        ${L.telegraph(p.wires)}`;
+        ${miscBand()}${L.telegraph(p.wires)}`;
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
@@ -467,7 +587,7 @@ const LOOKS = {
       if (a.kind === 'comic') return comicCard(a, read);
       const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published), a.outlets > 1 ? `${a.outlets} outlets` : ''].filter(Boolean).join(' · ');
       const num = String(n).padStart(2, '0');
-      const kicker = `<div class="kicker">${esc(a.section)}${broaden ? ' · beyond your usual' : ''}</div>`;
+      const kicker = `<div class="kicker">${esc(secTag(a))}${broaden ? ' · beyond your usual' : ''}</div>`;
       const rest = `<h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
         ${a.standfirst && (lead || standfirst) ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
         <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div>`;
@@ -490,7 +610,7 @@ const LOOKS = {
           ${L.telegraph(p.wires, 8)}
         </div></div>
         <div class="sig-sections">${p.sections.map(({ s, items }) => `<section class="sig-section"><h2><a href="#/s/${s}">${s} →</a></h2>
-          ${items.map(a => L.card(a, { n: i++, read })).join('')}</section>`).join('')}</div>`;
+          ${items.map(a => L.card(a, { n: i++, read })).join('')}</section>`).join('')}</div>${miscBand()}`;
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
@@ -529,7 +649,7 @@ const LOOKS = {
         <span class="time">${fmtTime(t)}</span>
         <span class="rail" aria-hidden="true"><span class="dot"></span><span class="line"></span></span>
         <div class="body">
-          <div class="kicker">${esc(a.section)}${broaden ? ' · <b>beyond your usual</b>' : ''}${fresh ? ' · <b>new</b>' : ''}</div>
+          <div class="kicker">${esc(secTag(a))}${broaden ? ' · <b>beyond your usual</b>' : ''}${fresh ? ' · <b>new</b>' : ''}</div>
           <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
           ${big && a.standfirst ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
           <div class="meta"><span class="who"><span class="badges" aria-hidden="true">${names.slice(0, 4).map(n => `<span class="badge">${esc(initials(n))}</span>`).join('')}</span>
@@ -558,7 +678,7 @@ const LOOKS = {
         ${since && fresh ? `<div class="catchup"><span><strong>${fresh} new</strong> since ${fmtTime(new Date(since))}</span><button data-caught-up>Mark caught up</button></div>` : ''}
         <div class="day-sep">Today</div>${wxSlot()}
         ${L.stream(pick, { read: p.read, since, broadenIds: new Set(p.broaden.map(a => a.id)) })}</div>
-        <aside class="riv-side">${L.telegraph(p.wires)}</aside></div>`;
+        <aside class="riv-side">${L.telegraph(p.wires)}</aside></div>${miscBand()}`;
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
@@ -590,7 +710,7 @@ const LOOKS = {
       const img = size === 'lead' && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
       const meta = [a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published)].filter(Boolean).join(' · ');
       return `<article class="item deco-item dsize-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}">${size === 'lead' ? '<span class="late-extra">Late Extra</span>' : ''}${img}
-        <div class="kicker">${esc(a.section)}${broaden ? ' · <b>Something different</b>' : ''}${a.outlets > 2 ? ` · ${a.outlets} papers` : ''}</div>
+        <div class="kicker">${esc(secTag(a))}${broaden ? ' · <b>Something different</b>' : ''}${a.outlets > 2 ? ` · ${a.outlets} papers` : ''}</div>
         <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
         ${a.standfirst && size !== 'small' ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
         <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div></article>`;
@@ -610,7 +730,7 @@ const LOOKS = {
         <div class="deco-grid">${p.top.map(a => L.card(a, { read })).join('')}</div>
         ${p.broaden.length ? `<section class="deco-block"><h2 class="deco-sec">${isNew() ? 'Also Today' : 'Something Different'}</h2><div class="deco-grid">${p.broaden.map(a => L.card(a, { size: 'small', broaden: true, read })).join('')}</div></section>` : ''}
         ${p.sections.map(({ s, items }) => `<section class="deco-block"><h2 class="deco-sec"><a href="#/s/${s}">${esc(s)}</a></h2><div class="deco-grid">${items.map(a => L.card(a, { size: 'small', read })).join('')}</div></section>`).join('')}
-        ${L.telegraph(p.wires)}`;
+        ${miscBand()}${L.telegraph(p.wires)}`;
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
@@ -669,7 +789,7 @@ const LOOKS = {
           ${p.broaden.length ? block(isNew() ? 'ALSO TODAY' : 'SOMETHING DIFFERENT', 'P150', p.broaden, 'c-magenta') : ''}
           ${p.sections.map(({ s, items }, k) => block(`<a href="#/s/${s}">${esc(s.toUpperCase())}</a>`, `P${TT_SECTIONS[s] || 200}`, items, ['c-green', 'c-yellow', 'c-red', 'c-cyan', 'c-magenta', 'c-green', 'c-yellow'][k % 7])).join('')}
           ${L.telegraph(p.wires)}
-        </div>
+        </div>${miscBand()}
         <p class="tt-hint">Type a page number in PAGE to jump straight to a story.</p>`;
     },
     section(name) {
@@ -720,7 +840,7 @@ const LOOKS = {
       return `<div class="paper">${wxSlot()}
         ${L.card(p.lead, { read: p.read, priority: 'BULLETIN' })}
         ${rest.map(a => L.card(a, { read: p.read, priority: prio(a) })).join('')}
-        ${L.telegraph(p.wires)}</div>`;
+        ${L.telegraph(p.wires)}${miscBand()}</div>`;
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
@@ -751,7 +871,7 @@ const LOOKS = {
       const img = (size === 'lead' || size === 'feature') && a.image ? `<img class="card-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
       const meta = [a.byline || a.sourceName, a.readingMinutes ? `${a.readingMinutes} min read` : ''].filter(Boolean).join(' · ');
       return `<article class="item sun-item sun-${size}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="${SEC_KEY(a.section)}">${img}
-        <div class="kicker">${esc(a.section)}${broaden ? ' · Something new' : ''}</div>
+        <div class="kicker">${esc(secTag(a))}${broaden ? ' · Something new' : ''}</div>
         <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
         ${a.standfirst && size !== 'small' ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
         <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div></article>`;
@@ -766,7 +886,7 @@ const LOOKS = {
         <div class="sun-features">${p.top.map((a, k) => L.card(a, { size: k === 0 ? 'feature' : 'normal', read })).join('')}</div>
         ${p.broaden.length ? `<section class="sun-band"><h2 class="sun-h">${isNew() ? 'Also in this issue' : 'Something new'}</h2><div class="sun-row">${p.broaden.map(a => L.card(a, { size: 'small', broaden: true, read })).join('')}</div></section>` : ''}
         ${p.sections.map(({ s, items }) => `<section class="sun-band" data-sec="${SEC_KEY(s)}"><h2 class="sun-h"><a href="#/s/${s}">${esc(s)}</a></h2><div class="sun-row">${items.map(a => L.card(a, { size: 'small', read })).join('')}</div></section>`).join('')}
-        ${L.telegraph(p.wires)}`;
+        ${miscBand()}${L.telegraph(p.wires)}`;
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
@@ -812,10 +932,11 @@ function renderChrome() {
 const offlineNote = () => state.offlineSaved
   ? `<p class="offline-note">You’re offline. Reading the edition you saved ${new Date(state.offlineSaved).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.</p>` : '';
 function frontPage() { main.innerHTML = offlineNote() + L().front(); }
-function sectionPage(name) { main.innerHTML = L().section(name); }
+function sectionPage(name) { main.innerHTML = name === 'Miscellany' ? miscPage() : L().section(name); }
 function sectionsIndex() {
   const counts = {};
   visible().filter(a => a.hasBody).forEach(a => { counts[a.section] = (counts[a.section] || 0) + 1; if (a.long) counts.Longreads = (counts.Longreads || 0) + 1; });
+  if (state.edition.extras) counts.Miscellany = MISC_FULL.filter(k => MISC_PARTS[k](state.edition.extras, true)).length;
   main.innerHTML = L().index(counts);
 }
 

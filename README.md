@@ -20,6 +20,21 @@ A personal newspaper: reputable, free-to-read sources laid out like a front page
 - Front-page weather from [Open-Meteo](https://open-meteo.com) (no key needed). It defaults to Aarhus, and you can pick a town or use your location in Settings.
 - Articles have a reading-progress bar, quick text-size buttons, the story's lead picture, and an "Up next" suggestion. Tap the update time in the header to check for a newer edition.
 
+## Opinion, Obituaries and the Miscellany
+
+- **Opinion** carries the Guardian's leaders, comment pieces and letters (`tone/editorials`, `tone/comment`, `tone/letters`), always labelled as opinion with the writer's name. They never lead the paper or merge with news reports.
+- **Obituaries** carries the Guardian's obituaries in full (`tone/obituaries`), kept for five days.
+- **The Miscellany** is a band at the foot of every front page and a page of its own (P500 in Teletext):
+  - three quotations: Wikiquote's quote of the day plus two from `pipeline/data/quotes.json`, which works through every quote before repeating
+  - the ten most widely covered stories in the edition, and Wikipedia's ten most-read articles
+  - on this day: events, births and deaths (Wikipedia)
+  - recent deaths (Wikipedia's monthly "Deaths in …" list), alongside the latest obituaries
+  - an almanac worked out in the app: day and week number, sunrise and sunset for your weather location, moon phase and the countdown to Christmas
+  - kroner exchange rates for EUR, GBP, USD, NOK, SEK, CHF and JPY with a 30-day trend (European Central Bank reference rates via Frankfurter)
+  - Wikipedia's picture of the day, featured article and "In the news"
+
+Wikipedia and Wikiquote text is CC BY-SA 4.0 and credited on the page. Any part that can't be fetched is simply left out; the build log prints a "Miscellany:" line showing what arrived.
+
 ## Kitchen
 
 The Kitchen section serves three recipes a day from **Mrs Beeton's _Book of Household Management_ (1861)**, public domain via Project Gutenberg, chosen from the ones in season this month. Each recipe gives:

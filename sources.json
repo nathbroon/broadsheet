@@ -51,6 +51,33 @@
         {
           "tag": "uk/scotland",
           "section": "Scotland"
+        },
+        {
+          "tag": "tone/comment",
+          "section": "Opinion",
+          "tone": "comment",
+          "pageSize": 20
+        },
+        {
+          "tag": "tone/editorials",
+          "section": "Opinion",
+          "tone": "leader",
+          "keepDays": 3,
+          "pageSize": 6
+        },
+        {
+          "tag": "tone/letters",
+          "section": "Opinion",
+          "tone": "letters",
+          "keepDays": 2,
+          "pageSize": 6
+        },
+        {
+          "tag": "tone/obituaries",
+          "section": "Obituaries",
+          "tone": "obituary",
+          "keepDays": 5,
+          "pageSize": 12
         }
       ]
     },
@@ -293,7 +320,7 @@
       "name": "xkcd",
       "type": "xkcd",
       "count": 3,
-      "licence": "CC BY-NC 2.5 \u00b7 Randall Munroe",
+      "licence": "CC BY-NC 2.5 · Randall Munroe",
       "text": "full"
     },
     {

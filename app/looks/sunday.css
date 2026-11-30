@@ -108,3 +108,9 @@ body.reading .sun-title { font-size: 1.6rem; } body.reading .sun-title span { di
 [data-sec="comics"] { --sc: #D9472B; }
 .story-body .comic-credit::first-letter { float: none; font-size: inherit; line-height: inherit; padding: 0; color: inherit; font-family: inherit; font-weight: inherit; }
 [data-sec="kitchen"] { --sc: #7A8B3A; }
+/* Sunday: colour-block bits and pieces */
+.misc-band-h { font-weight: 900; font-stretch: 115%; font-size: 1.8rem; letter-spacing: -.03em; }
+.misc-box { background: var(--chip); }
+.misc-box:nth-child(3n+1) .misc-h { color: #C8452C; } .misc-box:nth-child(3n+2) .misc-h { color: #2C6BA8; } .misc-box:nth-child(3n) .misc-h { color: #7A8B3A; }
+.misc-h { border-bottom: 0; font-weight: 800; font-size: .85rem; }
+.misc-quotes blockquote { font-family: var(--serifb); font-size: 1.12rem; }

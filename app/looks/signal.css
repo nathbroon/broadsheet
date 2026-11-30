@@ -73,3 +73,8 @@
 .rank-lead .num { font-size: 2.2rem; }
 @media (max-width: 600px) { .rank-lead .headline { font-size: 1.6rem; } .sig-title { font-size: 1.9rem; } }
 body.reading .sig-title { font-size: 1.4rem; }
+/* Signal: a data page — flat, ruled, numbered */
+.misc-box { background: transparent; border-radius: 0; padding: 0; border-top: 2px solid var(--ink); padding-top: 8px; }
+.misc-h { color: var(--ink); border-bottom: 0; font-family: var(--head); letter-spacing: .02em; }
+.misc-band-h { font-size: 1.6rem; }
+.misc-quotes blockquote { font-style: normal; font-weight: 500; }

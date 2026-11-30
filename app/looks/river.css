@@ -80,3 +80,6 @@
 :root[data-theme="dark"] { --d-longreads: #D8C49A; --t-longreads: #1E1B15; }
 :root { --d-scotland: #1F4E8C; --t-scotland: #E3E8F1; }
 :root[data-theme="dark"] { --d-scotland: #8FB2E8; --t-scotland: #131A26; }
+/* River: the Miscellany under the stream */
+.misc-band-h { font-size: 1.15rem; }
+.misc-years b, .misc-fx { font-family: var(--mono); font-size: .86rem; }

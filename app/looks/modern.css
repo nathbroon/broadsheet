@@ -214,3 +214,57 @@ body[data-page="front"] .comic-img, .comic-small .comic-img { max-height: 220px;
 .cookstrip li { border-radius: calc(var(--r) * .6); border-color: var(--line); background: var(--tint, var(--card)); }
 .cookstrip li::before { border-radius: calc(var(--r) * .6) 0 calc(var(--r) * .6) 0; }
 [data-sec="kitchen"] { --tint: var(--t-kitchen, var(--card)); --dot: var(--d-kitchen, var(--accent)); }
+
+/* ---- the Miscellany: quotes, top tens, anniversaries, deaths, almanac, exchanges, picture ---- */
+.misc-band { margin: 28px 0 8px; padding-top: 10px; border-top: 3px double var(--ink); }
+.misc-band-h { margin: 0 0 12px; font-size: 1.35rem; line-height: 1.1; }
+.misc-band-h a, .misc-list a, .misc-years a, .misc-deaths a, .misc-obits a, .misc-featured a, .misc-quotes a { text-decoration: none; color: inherit; }
+.misc-list a:hover, .misc-years a:hover, .misc-deaths a:hover, .misc-obits a:hover, .misc-featured a:hover { text-decoration: underline; }
+.misc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 16px 22px; align-items: start; }
+.misc-h { margin: 0 0 8px; padding-bottom: 4px; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); border-bottom: 1px solid var(--line, var(--hair)); }
+.misc-quotes { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.misc-quotes blockquote { margin: 0; font-style: italic; font-size: 1.04rem; line-height: 1.4; }
+.misc-quotes blockquote::before { content: "\201C"; } .misc-quotes blockquote::after { content: "\201D"; }
+.misc-quotes cite { display: block; margin-top: 3px; font-style: normal; font-size: .8rem; color: var(--muted); }
+.misc-quotes cite::before { content: "\2014\00a0"; }
+.misc-list { margin: 0; padding-left: 1.7em; display: grid; gap: 6px; font-size: .93rem; line-height: 1.35; }
+.misc-list li::marker { font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums lining-nums; }
+.misc-list span, .misc-deaths span, .misc-obits span { color: var(--muted); font-size: .8rem; }
+.misc-years, .misc-deaths, .misc-obits { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .9rem; line-height: 1.35; }
+.misc-years b { display: inline-block; min-width: 3.1em; color: var(--accent); font-variant-numeric: tabular-nums lining-nums; }
+.misc-obits { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dotted var(--line, var(--hair)); }
+.misc-obits a { font-weight: 700; font-size: 1rem; } .misc-obits span { display: block; }
+.misc-almanac { display: flex; gap: 14px; align-items: flex-start; }
+.misc-almanac .moon { flex: none; color: var(--ink); margin-top: 2px; }
+.misc-almanac dl { margin: 0; display: grid; gap: 5px; font-size: .9rem; line-height: 1.3; }
+.misc-almanac dt { font-size: .7rem; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.misc-almanac dd { margin: 0; }
+.misc-fx { width: 100%; border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabular-nums lining-nums; }
+.misc-fx caption { caption-side: bottom; text-align: left; font-size: .75rem; color: var(--muted); padding-top: 5px; }
+.misc-fx th { text-align: left; font-weight: 700; padding: 4px 0; white-space: nowrap; }
+.misc-fx td { padding: 4px 0 4px 8px; text-align: right; white-space: nowrap; }
+.misc-fx tr + tr { border-top: 1px dotted var(--line, var(--hair)); }
+.fx-ch { font-size: .8rem; color: var(--muted); } .fx-ch.up { color: #3C8F4F; } .fx-ch.down { color: #C2412F; }
+.fx-spark { color: var(--accent); width: 70px; } .spark { display: block; margin-left: auto; }
+.misc-picture { margin: 0; }
+.misc-picture img { display: block; width: 100%; height: auto; max-height: min(60vh, 460px); object-fit: cover; }
+.misc-picture figcaption { margin-top: 6px; font-size: .82rem; line-height: 1.35; }
+.misc-picture figcaption span { display: block; margin-top: 2px; font-size: .72rem; color: var(--muted); }
+.misc-featured img { float: right; width: 92px; height: 92px; object-fit: cover; margin: 0 0 6px 12px; }
+.misc-featured h4 { margin: 0 0 4px; font-size: 1.08rem; line-height: 1.2; }
+.misc-featured p { margin: 0; font-size: .9rem; line-height: 1.45; }
+.misc-more { display: inline-flex; align-items: center; min-height: 32px; margin-top: 6px; font-size: .86rem; font-weight: 600; color: var(--accent); text-decoration: none; }
+.misc-credits { margin-top: 22px; font-size: .75rem; color: var(--muted); line-height: 1.4; }
+.misc-full { margin-top: 8px; }
+@media (min-width: 760px) { .misc-full .mb-picture { grid-column: span 2; } }
+/* On a phone the front-page band shows the first five of each list; the Miscellany page has the rest. */
+@media (max-width: 640px) { .misc-band .misc-top li:nth-child(n+6), .misc-band .misc-read li:nth-child(n+6), .misc-band .misc-deaths li:nth-child(n+5) { display: none; } }
+[data-sec="opinion"] { --tint: var(--t-opinion, var(--card)); --dot: var(--d-opinion, var(--accent)); }
+[data-sec="obituaries"] { --tint: var(--t-obituaries, var(--card)); --dot: var(--d-obituaries, var(--muted)); }
+[data-sec="miscellany"] { --tint: var(--t-miscellany, var(--card)); --dot: var(--d-miscellany, var(--accent)); }
+/* modern formats: each Miscellany item sits on its own card */
+.misc-band { border-top: 0; padding-top: 0; }
+.misc-band-h { font-family: var(--head, var(--sans)); font-weight: 700; letter-spacing: var(--head-track, 0); }
+.misc-box { background: var(--card); border-radius: var(--r); padding: 14px 16px 16px; }
+.misc-quotes blockquote, .misc-featured h4 { font-family: var(--head, var(--sans)); }
+.misc-picture img { border-radius: calc(var(--r) * .6); }

@@ -66,3 +66,12 @@ body { max-width: 880px; text-shadow: var(--glow); line-height: 1.5; }
 .card-actions button { border-radius: 0; width: 26px; height: 26px; min-height: 26px; }
 .wire-head .chips { padding-top: 6px; padding-bottom: 6px; }
 .story-meta { border-left: 0; border-right: 0; }
+/* Wire: the miscellany comes over as advisories */
+.misc-band { border-top: 1px dashed var(--ink); }
+.misc-band-h, .misc-h { font-family: var(--head); font-weight: 700; letter-spacing: 0; color: var(--ink); text-shadow: var(--glow); }
+.misc-band-h { font-size: 1rem; }
+.misc-box { background: transparent; border-radius: 0; padding: 0; }
+.misc-h { font-size: .9rem; border-bottom: 1px dashed var(--line); }
+.misc-quotes blockquote { font-style: normal; }
+.misc-picture img, .misc-featured img { filter: grayscale(1) contrast(1.1); }
+:root[data-theme="dark"] .misc-picture img, :root[data-theme="dark"] .misc-featured img { opacity: .8; }
