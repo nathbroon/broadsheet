@@ -289,7 +289,8 @@ function cluster(items, order) {
 
 // ---------- encryption for extracted text ----------
 function makeCrypto(pass) {
-  const salt = crypto.randomBytes(16);
+  // A fixed salt keeps the key the same from build to build, so articles saved on a device stay readable.
+  const salt = crypto.createHash('sha256').update('broadsheet-extract-v1').digest().subarray(0, 16);
   const iter = 210000;
   const key = crypto.pbkdf2Sync(pass, salt, iter, 32, 'sha256');
   const enc = obj => {

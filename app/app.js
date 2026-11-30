@@ -26,6 +26,8 @@ const state = { edition: null, prefs: { ...DEFAULT_PREFS }, model: freshModel(),
 
 async function loadLocal() {
   state.prefs = { ...DEFAULT_PREFS, ...(await db.get('prefs').catch(() => null) || {}) };
+  if (!state.prefs.passphrase) { try { state.prefs.passphrase = localStorage.getItem('bs-pass') || ''; } catch {} }
+  try { const lk = localStorage.getItem('bs-look'); if (lk && !(await db.get('prefs').catch(() => null))?.look) state.prefs.look = lk; } catch {}
   state.model = { ...freshModel(), ...(await db.get('model').catch(() => null) || {}) };
   // "New since you last looked": the previous visit's time; this visit is remembered when the app is put away.
   try { state.lastSeen = +localStorage.getItem('bs-lastSeen') || 0; } catch { state.lastSeen = 0; }
@@ -43,7 +45,7 @@ async function loadLocal() {
   applyPrefs();
 }
 const saveModel = () => db.set('model', state.model).catch(() => {});
-const savePrefs = () => db.set('prefs', state.prefs).catch(() => {});
+const savePrefs = () => { try { localStorage.setItem('bs-pass', state.prefs.passphrase || ''); } catch {} return db.set('prefs', state.prefs).catch(() => {}); };
 
 function applyPrefs() {
   applyLook();
@@ -493,9 +495,8 @@ async function articlePage(id) {
     return;
   }
   try {
-    const res = await fetch(`data/a/${id}.json`);
-    if (!res.ok) throw new Error(res.status);
-    const data = await res.json();
+    const load = async fresh => { const r = await fetch(`data/a/${id}.json${fresh ? `?v=${state.edition.id}` : ''}`, fresh ? { cache: 'reload' } : {}); if (!r.ok) throw new Error(r.status); return r.json(); };
+    let data = await load(false);
     let body = data.body;
     if (data.enc) {
       const key = await getKey();
@@ -503,7 +504,13 @@ async function articlePage(id) {
         bodyEl.innerHTML = `<p class="notice">The full text of this story is locked. Add your reading passphrase in <a href="#/settings">Settings</a> to read it here, or read it at the source below.</p>`;
         return;
       }
-      body = (await decrypt(key, data.enc)).body;
+      try { body = (await decrypt(key, data.enc)).body; }
+      catch {
+        // A copy saved from an older build: fetch a fresh one and try again.
+        data = await load(true);
+        try { body = (await decrypt(key, data.enc)).body; }
+        catch { bodyEl.innerHTML = `<p class="notice">This story couldn’t be unlocked. Pull down to refresh, or read it at the source below.</p>`; return; }
+      }
     }
     if (location.hash !== `#/a/${id}`) return;
     bodyEl.innerHTML = body; // already sanitised by the pipeline

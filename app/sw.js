@@ -1,5 +1,5 @@
 // Offline support: app shell cache-first, edition network-first, article text and images cached as read.
-const SHELL = 'bs-shell-v4', DATA = 'bs-data-v1', IMG = 'bs-img-v1';
+const SHELL = 'bs-shell-v5', DATA = 'bs-data-v2', IMG = 'bs-img-v1';
 const SHELL_FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'looks/victorian.css', 'looks/modern.css', 'looks/briefing.css', 'looks/signal.css', 'looks/river.css', 'fonts/inter-latin-wght-normal.woff2', 'fonts/newsreader-latin-wght-normal.woff2', 'fonts/space-grotesk-latin-wght-normal.woff2', 'fonts/ibm-plex-mono-latin-500-normal.woff2', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'fonts/unifrakturmaguntia-latin-400-normal.woff2', 'fonts/im-fell-english-latin-400-normal.woff2', 'fonts/im-fell-english-latin-400-italic.woff2', 'fonts/im-fell-english-sc-latin-400-normal.woff2', 'fonts/old-standard-tt-latin-400-normal.woff2', 'fonts/old-standard-tt-latin-400-italic.woff2'];
 
 self.addEventListener('install', e => {
@@ -38,7 +38,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     if (url.pathname.endsWith('/data/edition.json')) return e.respondWith(networkFirst(req, DATA));
-    if (url.pathname.includes('/data/a/')) return e.respondWith(cacheFirst(req, DATA));
+    // Article text: fresh copy when online, saved copy when offline.
+    if (url.pathname.includes('/data/a/')) return e.respondWith(networkFirst(req, DATA));
     // Shell: serve cached copy straight away, refresh in the background.
     return e.respondWith(caches.open(SHELL).then(async c => {
       const hit = await c.match(req, { ignoreSearch: true });
