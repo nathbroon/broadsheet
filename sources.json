@@ -3,7 +3,9 @@
   "settings": {
     "maxAgeHours": 36,
     "maxItemsPerFeed": 15,
-    "userAgent": "BroadsheetPersonalReader/1.0 (personal news reader; https://github.com/nathbroon/broadsheet)"
+    "userAgent": "BroadsheetPersonalReader/1.0 (personal news reader; https://github.com/nathbroon/broadsheet)",
+    "longreadMinutes": 8,
+    "longreadMaxAgeDays": 10
   },
   "sources": [
     {
@@ -13,13 +15,38 @@
       "text": "full",
       "images": false,
       "licence": "Guardian Open Platform (developer key, non-commercial)",
-      "sections": ["world", "uk-news", "science", "technology", "business", "culture", "books", "film", "music", "artanddesign", "stage", "environment"],
+      "sections": [
+        "world",
+        "uk-news",
+        "science",
+        "technology",
+        "business",
+        "culture",
+        "books",
+        "film",
+        "music",
+        "artanddesign",
+        "stage",
+        "environment"
+      ],
       "sectionMap": {
-        "world": "World", "uk-news": "UK", "politics": "UK", "science": "Science", "environment": "Science",
-        "technology": "Technology", "business": "Business", "money": "Business",
-        "culture": "Culture", "books": "Culture", "film": "Culture", "music": "Culture",
-        "artanddesign": "Culture", "stage": "Culture", "tv-and-radio": "Culture"
-      }
+        "world": "World",
+        "uk-news": "UK",
+        "politics": "UK",
+        "science": "Science",
+        "environment": "Science",
+        "technology": "Technology",
+        "business": "Business",
+        "money": "Business",
+        "culture": "Culture",
+        "books": "Culture",
+        "film": "Culture",
+        "music": "Culture",
+        "artanddesign": "Culture",
+        "stage": "Culture",
+        "tv-and-radio": "Culture"
+      },
+      "longreadTag": "news/series/the-long-read"
     },
     {
       "id": "conversation",
@@ -29,9 +56,18 @@
       "images": true,
       "licence": "CC BY-ND 4.0",
       "feeds": [
-        { "url": "https://theconversation.com/uk/articles.atom", "section": "World" },
-        { "url": "https://theconversation.com/uk/technology/articles.atom", "section": "Technology" },
-        { "url": "https://theconversation.com/uk/environment/articles.atom", "section": "Science" }
+        {
+          "url": "https://theconversation.com/uk/articles.atom",
+          "section": "World"
+        },
+        {
+          "url": "https://theconversation.com/uk/technology/articles.atom",
+          "section": "Technology"
+        },
+        {
+          "url": "https://theconversation.com/uk/environment/articles.atom",
+          "section": "Science"
+        }
       ],
       "classify": true
     },
@@ -42,7 +78,42 @@
       "text": "full",
       "images": true,
       "licence": "CC BY-NC-ND 3.0",
-      "feeds": [{ "url": "https://www.propublica.org/feeds/propublica/main", "section": "World" }]
+      "feeds": [
+        {
+          "url": "https://www.propublica.org/feeds/propublica/main",
+          "section": "World"
+        }
+      ]
+    },
+    {
+      "id": "quanta",
+      "name": "Quanta Magazine",
+      "type": "rss",
+      "text": "extract",
+      "images": true,
+      "long": true,
+      "feeds": [
+        {
+          "url": "https://www.quantamagazine.org/feed/",
+          "section": "Science"
+        }
+      ],
+      "classify": true
+    },
+    {
+      "id": "aeon",
+      "name": "Aeon",
+      "type": "rss",
+      "text": "extract",
+      "images": true,
+      "long": true,
+      "feeds": [
+        {
+          "url": "https://aeon.co/feed.rss",
+          "section": "Culture"
+        }
+      ],
+      "onlyUrlPattern": "/essays/"
     },
     {
       "id": "bbc",
@@ -51,12 +122,30 @@
       "text": "extract",
       "images": true,
       "feeds": [
-        { "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "section": "World" },
-        { "url": "https://feeds.bbci.co.uk/news/uk/rss.xml", "section": "UK" },
-        { "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", "section": "Science" },
-        { "url": "https://feeds.bbci.co.uk/news/technology/rss.xml", "section": "Technology" },
-        { "url": "https://feeds.bbci.co.uk/news/business/rss.xml", "section": "Business" },
-        { "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml", "section": "Culture" }
+        {
+          "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+          "section": "World"
+        },
+        {
+          "url": "https://feeds.bbci.co.uk/news/uk/rss.xml",
+          "section": "UK"
+        },
+        {
+          "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+          "section": "Science"
+        },
+        {
+          "url": "https://feeds.bbci.co.uk/news/technology/rss.xml",
+          "section": "Technology"
+        },
+        {
+          "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
+          "section": "Business"
+        },
+        {
+          "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
+          "section": "Culture"
+        }
       ]
     },
     {
@@ -66,11 +155,26 @@
       "text": "extract",
       "images": true,
       "feeds": [
-        { "url": "https://feeds.npr.org/1004/rss.xml", "section": "World" },
-        { "url": "https://feeds.npr.org/1007/rss.xml", "section": "Science" },
-        { "url": "https://feeds.npr.org/1019/rss.xml", "section": "Technology" },
-        { "url": "https://feeds.npr.org/1006/rss.xml", "section": "Business" },
-        { "url": "https://feeds.npr.org/1008/rss.xml", "section": "Culture" }
+        {
+          "url": "https://feeds.npr.org/1004/rss.xml",
+          "section": "World"
+        },
+        {
+          "url": "https://feeds.npr.org/1007/rss.xml",
+          "section": "Science"
+        },
+        {
+          "url": "https://feeds.npr.org/1019/rss.xml",
+          "section": "Technology"
+        },
+        {
+          "url": "https://feeds.npr.org/1006/rss.xml",
+          "section": "Business"
+        },
+        {
+          "url": "https://feeds.npr.org/1008/rss.xml",
+          "section": "Culture"
+        }
       ]
     },
     {
@@ -81,9 +185,18 @@
       "images": true,
       "lang": "da",
       "feeds": [
-        { "url": "https://www.dr.dk/nyheder/service/feeds/indland", "section": "Denmark" },
-        { "url": "https://www.dr.dk/nyheder/service/feeds/udland", "section": "World" },
-        { "url": "https://www.dr.dk/nyheder/service/feeds/viden", "section": "Science" }
+        {
+          "url": "https://www.dr.dk/nyheder/service/feeds/indland",
+          "section": "Denmark"
+        },
+        {
+          "url": "https://www.dr.dk/nyheder/service/feeds/udland",
+          "section": "World"
+        },
+        {
+          "url": "https://www.dr.dk/nyheder/service/feeds/viden",
+          "section": "Science"
+        }
       ]
     },
     {
@@ -92,7 +205,12 @@
       "type": "rss",
       "text": "extract",
       "images": true,
-      "feeds": [{ "url": "https://www.aljazeera.com/xml/rss/all.xml", "section": "World" }],
+      "feeds": [
+        {
+          "url": "https://www.aljazeera.com/xml/rss/all.xml",
+          "section": "World"
+        }
+      ],
       "skipUrlPattern": "/video/|/gallery/|/program/|/podcasts?/"
     },
     {
@@ -101,7 +219,12 @@
       "type": "rss",
       "text": "extract",
       "images": true,
-      "feeds": [{ "url": "https://www.nature.com/nature.rss", "section": "Science" }],
+      "feeds": [
+        {
+          "url": "https://www.nature.com/nature.rss",
+          "section": "Science"
+        }
+      ],
       "onlyUrlPattern": "/articles/d41586-",
       "skipTitlePattern": "^(Author Correction|Publisher Correction|Audio long read|Daily briefing)"
     },
@@ -113,9 +236,18 @@
       "images": false,
       "stripTitleSuffix": " - Reuters",
       "feeds": [
-        { "url": "https://news.google.com/rss/search?q=when:24h+site:reuters.com/world&hl=en-GB&gl=GB&ceid=GB:en", "section": "World" },
-        { "url": "https://news.google.com/rss/search?q=when:24h+site:reuters.com/business&hl=en-GB&gl=GB&ceid=GB:en", "section": "Business" },
-        { "url": "https://news.google.com/rss/search?q=when:24h+site:reuters.com/technology&hl=en-GB&gl=GB&ceid=GB:en", "section": "Technology" }
+        {
+          "url": "https://news.google.com/rss/search?q=when:24h+site:reuters.com/world&hl=en-GB&gl=GB&ceid=GB:en",
+          "section": "World"
+        },
+        {
+          "url": "https://news.google.com/rss/search?q=when:24h+site:reuters.com/business&hl=en-GB&gl=GB&ceid=GB:en",
+          "section": "Business"
+        },
+        {
+          "url": "https://news.google.com/rss/search?q=when:24h+site:reuters.com/technology&hl=en-GB&gl=GB&ceid=GB:en",
+          "section": "Technology"
+        }
       ]
     },
     {
@@ -126,7 +258,10 @@
       "images": false,
       "stripTitleSuffix": " - AP News",
       "feeds": [
-        { "url": "https://news.google.com/rss/search?q=when:24h+site:apnews.com&hl=en-GB&gl=GB&ceid=GB:en", "section": "World" }
+        {
+          "url": "https://news.google.com/rss/search?q=when:24h+site:apnews.com&hl=en-GB&gl=GB&ceid=GB:en",
+          "section": "World"
+        }
       ],
       "classify": true
     }

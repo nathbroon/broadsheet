@@ -24,7 +24,7 @@ const OUT = path.resolve(ROOT, process.env.OUT_DIR || 'site');
 const CACHE_FILE = path.join(ROOT, '.cache', 'articles.json');
 const config = JSON.parse(await fs.readFile(path.join(ROOT, 'sources.json'), 'utf8'));
 const S = config.settings;
-const SECTIONS = ['World', 'UK', 'Denmark', 'Science', 'Technology', 'Business', 'Culture'];
+const SECTIONS = ['World', 'UK', 'Denmark', 'Science', 'Technology', 'Business', 'Culture', 'Longreads'];
 
 const fixtures = process.env.FIXTURES
   ? JSON.parse(await fs.readFile(process.env.FIXTURES, 'utf8')) : null;
@@ -219,7 +219,7 @@ async function fromRss(src) {
           published: new Date(it.isoDate || it.pubDate || it.dcDate || Date.now()).toISOString(),
           image: src.images ? thumbOf(it) : null,
           fullHtml: src.text === 'full' ? (it.contentEncoded || it.content || '') : null,
-          lang: src.lang || 'en',
+          lang: src.lang || 'en', long: !!src.long,
         });
         if (++pos >= S.maxItemsPerFeed) break;
       }
@@ -257,6 +257,21 @@ async function fromGuardian(src) {
         fullHtml: f.body || '', lang: 'en',
       };
     });
+    if (src.longreadTag) {
+      const from = new Date(Date.now() - S.longreadMaxAgeDays * 864e5).toISOString().slice(0, 10);
+      const lq = new URLSearchParams({ tag: src.longreadTag, 'from-date': from, 'order-by': 'newest', 'page-size': '10',
+        'show-fields': 'headline,standfirst,trailText,byline,body,wordcount,thumbnail', 'api-key': key || 'test' });
+      try {
+        const lj = JSON.parse(await fetchText(`https://content.guardianapis.com/search?${lq}`));
+        for (const r of lj.response?.results || []) {
+          if (r.type !== 'article' || items.some(x => x.url === r.webUrl)) continue;
+          const f = r.fields || {};
+          const title = plain(f.headline || r.webTitle), standfirst = trimSummary(f.standfirst || f.trailText || '');
+          items.push({ url: r.webUrl, title, standfirst, source: src.id, section: src.sectionMap[r.sectionId] || classify(`${title} ${standfirst}`, 'Culture'),
+            position: 0.5, byline: plain(f.byline || ''), published: r.webPublicationDate, image: null, fullHtml: f.body || '', lang: 'en', long: true });
+        }
+      } catch (e) { /* long reads are a bonus; the edition carries on without them */ }
+    }
     return { items, errors: [] };
   } catch (e) { return { items: [], errors: [e.message] }; }
 }
@@ -329,7 +344,7 @@ async function main() {
   all = all.filter(it => {
     if (seen.has(it.url)) return false; seen.add(it.url);
     const t = Date.parse(it.published);
-    return !Number.isFinite(t) || t >= cutoff;
+    return !Number.isFinite(t) || t >= (it.long ? Date.now() - S.longreadMaxAgeDays * 864e5 : cutoff);
   });
 
   const clusters = cluster(all, order);
@@ -371,6 +386,7 @@ async function main() {
       lang: it.lang, outlets, raw,
       readingMinutes: words ? Math.max(1, Math.round(words / 230)) : 0,
       hasBody: !!it.body, encrypted: !!(it.body && it.mode === 'extract'),
+      long: !!(it.body && (c.some(x => x.long) || words / 230 >= S.longreadMinutes)),
       keywords: keywords(it.title, it.standfirst),
       alsoIn: c.slice(1).map(x => ({ source: x.source, name: byId[x.source].name, url: x.url, title: x.title })),
       _body: it.body,

@@ -101,3 +101,5 @@ main { gap: 18px; }
 }
 .sun-cover .card-actions button { border-radius: 15px; }
 body.reading .sun-title { font-size: 1.6rem; } body.reading .sun-title span { display: none; }
+[data-sec="longreads"] { --sc: #3E3A36; }
+:root[data-theme="dark"] [data-sec="longreads"] { --sc: #5A544D; }

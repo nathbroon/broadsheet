@@ -89,3 +89,6 @@ body.reading .hello { display: none; }
 /* ---- refinements ---- */
 @media (max-width: 600px) { .today .wx-hours { grid-template-columns: repeat(6, minmax(0, 1fr)); } .today .wx-hours span:nth-child(n+7) { display: none; } .brief li { font-size: .88rem; } .brief ol { gap: 6px; } }
 .wx-temp { font-size: 1.8rem; }
+:root { --t-longreads: #ECE6DA; --d-longreads: #6B5A3A; }
+:root[data-theme="dark"] { --t-longreads: #2A2620; --d-longreads: #D8C49A; }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] { --t-longreads: #2A2620; --d-longreads: #D8C49A; } }

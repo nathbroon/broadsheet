@@ -20,6 +20,10 @@ A personal newspaper: reputable, free-to-read sources laid out like a front page
 - Front-page weather from [Open-Meteo](https://open-meteo.com) (no key needed). It defaults to Aarhus, and you can pick a town or use your location in Settings.
 - Articles have a reading-progress bar, quick text-size buttons, the story's lead picture, and an "Up next" suggestion. Tap the update time in the header to check for a newer edition.
 
+## Longreads
+
+A Longreads section in every format gathers the long pieces: the Guardian's Long Read series (full text via the API), Quanta Magazine and Aeon essays (extracted and encrypted, like BBC), plus any story in the edition that runs 8 minutes or more. Long reads stay in the edition for 10 days rather than 36 hours.
+
 ## Fetch latest news
 
 Editions build about every 30 minutes, but GitHub can delay scheduled runs. To build one on demand from the app, create a **fine-grained personal access token** (github.com → Settings → Developer settings → Fine-grained tokens) with **Repository access: only `nathbroon/broadsheet`** and **Permissions → Actions: Read and write**. Paste it into Settings → **Fetch latest news**. Tapping the update time at the top then starts a build, shows its progress and loads the new edition, about two minutes later. The token is stored only on that device and is only ever sent to `api.github.com`.

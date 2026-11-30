@@ -221,9 +221,11 @@ function ago(iso) {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
+// Longreads is a section of its own made from every long piece, whatever its home section.
+const inSection = (a, s) => s === 'Longreads' ? !!a.long : a.section === s;
 const SEC_KEY = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const VICTORIAN = { World: 'Foreign Intelligence', UK: 'Home News', Denmark: 'Danish Affairs', Science: 'Science & Discovery',
-  Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters' };
+  Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters', Longreads: 'The Long Read' };
 const darkNow = () => state.prefs.theme === 'dark' || (state.prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 const ORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const dayOfYear = d => Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
@@ -257,7 +259,10 @@ function plan({ top: nTop = 4, broaden: nB = 4, perSection = 4 } = {}) {
   const brief = unread.filter(x => x.a !== lead).slice(0, 5).map(x => x.a);
   const top = take(r.arts, nTop);
   const broaden = take([...r.arts].filter(x => x.aff <= 0.05).sort((x, y) => y.a.importance - x.a.importance), nB);
-  const sections = state.edition.sections.map(s => ({ s, items: take(r.arts.filter(x => x.a.section === s), perSection) })).filter(x => x.items.length);
+  const picked = {};
+  for (const s of [...state.edition.sections].sort((x, y) => (y === 'Longreads') - (x === 'Longreads')))
+    picked[s] = take(r.arts.filter(x => inSection(x.a, s)), s === 'Longreads' ? Math.max(3, perSection) : perSection);
+  const sections = state.edition.sections.map(s => ({ s, items: picked[s] })).filter(x => x.items.length);
   return { ...r, brief, lead, top, broaden, sections };
 }
 
@@ -277,7 +282,7 @@ const refreshBtn = (text, cls = 'refresh') => `<button class="${cls}" data-refre
 
 
 // Teletext page numbers: stories 101–189 in front-page order; sections on fixed pages.
-const TT_SECTIONS = { World: 210, UK: 220, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270 };
+const TT_SECTIONS = { World: 210, UK: 220, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270, Longreads: 280 };
 function ttAssign(list) {
   state.tt ||= { byId: {}, byNum: {}, next: 101 };
   for (const a of list) {
@@ -362,7 +367,7 @@ const LOOKS = {
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
-      const list = arts.filter(x => x.a.section === name); const sw = wires.filter(a => a.section === name);
+      const list = arts.filter(x => inSection(x.a, name)); const sw = wires.filter(a => inSection(a, name));
       return `<h2 class="page-head">${esc(L.label(name))}</h2>
         ${list.length ? `<div class="lead-col solo">${L.card(list[0].a, { size: 'lead', read })}</div>
           <div class="columns">${list.slice(1).map(x => L.card(x.a, { read })).join('')}${L.telegraph(sw, 20)}</div>`
@@ -418,7 +423,7 @@ const LOOKS = {
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
-      const list = arts.filter(x => x.a.section === name); const sw = wires.filter(a => a.section === name);
+      const list = arts.filter(x => inSection(x.a, name)); const sw = wires.filter(a => inSection(a, name));
       return `<h2 class="page-head">${esc(name)}</h2>
         ${list.length ? `${L.card(list[0].a, { size: 'lead', read })}<div class="pair">${list.slice(1).map(x => L.card(x.a, { size: 'small', read })).join('')}</div>` : ''}
         ${L.telegraph(sw, 20)}${!list.length && !sw.length ? '<p class="empty">Nothing in this section in the current edition.</p>' : ''}`;
@@ -471,7 +476,7 @@ const LOOKS = {
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
-      const list = arts.filter(x => x.a.section === name); const sw = wires.filter(a => a.section === name);
+      const list = arts.filter(x => inSection(x.a, name)); const sw = wires.filter(a => inSection(a, name));
       return `<h2 class="page-head">${esc(name)}</h2><div class="sig-grid"><div>
         ${list.map((x, k) => L.card(x.a, { n: k + 1, lead: k === 0, read, standfirst: k < 4 })).join('')}
         ${!list.length && !sw.length ? '<p class="empty">Nothing in this section in the current edition.</p>' : ''}</div>
@@ -538,8 +543,8 @@ const LOOKS = {
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
-      const list = arts.filter(x => x.a.section === name).map(x => x.a).sort((x, y) => Date.parse(y.published) - Date.parse(x.published));
-      const sw = wires.filter(a => a.section === name);
+      const list = arts.filter(x => inSection(x.a, name)).map(x => x.a).sort((x, y) => Date.parse(y.published) - Date.parse(x.published));
+      const sw = wires.filter(a => inSection(a, name));
       return `<h2 class="page-head">${esc(name)}</h2><div class="stream">${L.stream(list, { read, since: state.lastSeen })}${L.telegraph(sw, 20)}
         ${!list.length && !sw.length ? '<p class="empty">Nothing in this topic in the current edition.</p>' : ''}</div>`;
     },
@@ -589,7 +594,7 @@ const LOOKS = {
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
-      const list = arts.filter(x => x.a.section === name); const sw = wires.filter(a => a.section === name);
+      const list = arts.filter(x => inSection(x.a, name)); const sw = wires.filter(a => inSection(a, name));
       return `<h2 class="page-head">${esc(name)}</h2>${list.length ? L.card(list[0].a, { size: 'lead', read }) : ''}
         <div class="deco-grid">${list.slice(1).map(x => L.card(x.a, { read })).join('')}</div>${L.telegraph(sw, 20)}
         ${!list.length && !sw.length ? '<p class="empty">Nothing in this section today.</p>' : ''}`;
@@ -648,9 +653,9 @@ const LOOKS = {
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
-      const list = arts.filter(x => x.a.section === name).map(x => x.a); ttAssign(list);
+      const list = arts.filter(x => inSection(x.a, name)).map(x => x.a); ttAssign(list);
       return `<h2 class="page-head">${esc(name.toUpperCase())} <span>P${TT_SECTIONS[name] || 200}</span></h2>
-        <section class="tt-block c-cyan">${list.map(a => L.card(a, { read, num: ttNum(a.id) })).join('')}</section>${L.telegraph(wires.filter(a => a.section === name), 20)}
+        <section class="tt-block c-cyan">${list.map(a => L.card(a, { read, num: ttNum(a.id) })).join('')}</section>${L.telegraph(wires.filter(a => inSection(a, name)), 20)}
         ${!list.length ? `<p class="empty">${L.empty}</p>` : ''}`;
     },
     index(counts) {
@@ -697,8 +702,8 @@ const LOOKS = {
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
-      const list = arts.filter(x => x.a.section === name).map(x => x.a).sort((x, y) => Date.parse(y.published) - Date.parse(x.published));
-      return `<div class="paper"><div class="slug desk">DESK: ${esc(name.toUpperCase())}  ·  ${list.length} ITEMS</div>${list.map(a => L.card(a, { read })).join('')}${L.telegraph(wires.filter(a => a.section === name), 20)}
+      const list = arts.filter(x => inSection(x.a, name)).map(x => x.a).sort((x, y) => Date.parse(y.published) - Date.parse(x.published));
+      return `<div class="paper"><div class="slug desk">DESK: ${esc(name.toUpperCase())}  ·  ${list.length} ITEMS</div>${list.map(a => L.card(a, { read })).join('')}${L.telegraph(wires.filter(a => inSection(a, name)), 20)}
         ${!list.length ? `<p class="empty">${L.empty}</p>` : ''}</div>`;
     },
     index(counts) {
@@ -742,7 +747,7 @@ const LOOKS = {
     },
     section(name) {
       const { read, arts, wires } = ranked(); const L = this;
-      const list = arts.filter(x => x.a.section === name); const sw = wires.filter(a => a.section === name);
+      const list = arts.filter(x => inSection(x.a, name)); const sw = wires.filter(a => inSection(a, name));
       return `<h2 class="page-head">${esc(name)}</h2>${list.length ? `<section class="sun-cover" data-sec="${SEC_KEY(name)}">${L.card(list[0].a, { size: 'lead', read })}</section>` : ''}
         <div class="sun-features">${list.slice(1).map(x => L.card(x.a, { read })).join('')}</div>${L.telegraph(sw, 20)}
         ${!list.length && !sw.length ? `<p class="empty">${L.empty}</p>` : ''}`;
@@ -787,7 +792,7 @@ function frontPage() { main.innerHTML = offlineNote() + L().front(); }
 function sectionPage(name) { main.innerHTML = L().section(name); }
 function sectionsIndex() {
   const counts = {};
-  visible().filter(a => a.hasBody).forEach(a => { counts[a.section] = (counts[a.section] || 0) + 1; });
+  visible().filter(a => a.hasBody).forEach(a => { counts[a.section] = (counts[a.section] || 0) + 1; if (a.long) counts.Longreads = (counts.Longreads || 0) + 1; });
   main.innerHTML = L().index(counts);
 }
 
