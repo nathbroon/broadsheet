@@ -46,7 +46,13 @@
         "stage": "Culture",
         "tv-and-radio": "Culture"
       },
-      "longreadTag": "news/series/the-long-read"
+      "longreadTag": "news/series/the-long-read",
+      "extraTags": [
+        {
+          "tag": "uk/scotland",
+          "section": "Scotland"
+        }
+      ]
     },
     {
       "id": "conversation",
@@ -131,6 +137,10 @@
           "section": "UK"
         },
         {
+          "url": "https://feeds.bbci.co.uk/news/scotland/rss.xml",
+          "section": "Scotland"
+        },
+        {
           "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
           "section": "Science"
         },
@@ -145,6 +155,19 @@
         {
           "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
           "section": "Culture"
+        }
+      ]
+    },
+    {
+      "id": "stv",
+      "name": "STV News",
+      "type": "rss",
+      "text": "extract",
+      "images": true,
+      "feeds": [
+        {
+          "url": "https://news.stv.tv/feed",
+          "section": "Scotland"
         }
       ]
     },

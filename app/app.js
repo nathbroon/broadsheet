@@ -225,7 +225,7 @@ function ago(iso) {
 const inSection = (a, s) => s === 'Longreads' ? !!a.long : a.section === s;
 const SEC_KEY = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const VICTORIAN = { World: 'Foreign Intelligence', UK: 'Home News', Denmark: 'Danish Affairs', Science: 'Science & Discovery',
-  Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters', Longreads: 'The Long Read' };
+  Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters', Longreads: 'The Long Read', Scotland: 'Scottish Affairs' };
 const darkNow = () => state.prefs.theme === 'dark' || (state.prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 const ORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const dayOfYear = d => Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
@@ -282,7 +282,7 @@ const refreshBtn = (text, cls = 'refresh') => `<button class="${cls}" data-refre
 
 
 // Teletext page numbers: stories 101–189 in front-page order; sections on fixed pages.
-const TT_SECTIONS = { World: 210, UK: 220, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270, Longreads: 280 };
+const TT_SECTIONS = { World: 210, UK: 220, Scotland: 225, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270, Longreads: 280 };
 function ttAssign(list) {
   state.tt ||= { byId: {}, byNum: {}, next: 101 };
   for (const a of list) {

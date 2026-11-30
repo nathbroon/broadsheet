@@ -78,3 +78,5 @@
 @media (max-width: 420px) { .riv-side .telegraph { margin-left: 0; } }
 :root { --d-longreads: #6B5A3A; --t-longreads: #EEE8DC; }
 :root[data-theme="dark"] { --d-longreads: #D8C49A; --t-longreads: #1E1B15; }
+:root { --d-scotland: #1F4E8C; --t-scotland: #E3E8F1; }
+:root[data-theme="dark"] { --d-scotland: #8FB2E8; --t-scotland: #131A26; }

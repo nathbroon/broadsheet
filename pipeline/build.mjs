@@ -24,7 +24,7 @@ const OUT = path.resolve(ROOT, process.env.OUT_DIR || 'site');
 const CACHE_FILE = path.join(ROOT, '.cache', 'articles.json');
 const config = JSON.parse(await fs.readFile(path.join(ROOT, 'sources.json'), 'utf8'));
 const S = config.settings;
-const SECTIONS = ['World', 'UK', 'Denmark', 'Science', 'Technology', 'Business', 'Culture', 'Longreads'];
+const SECTIONS = ['World', 'UK', 'Scotland', 'Denmark', 'Science', 'Technology', 'Business', 'Culture', 'Longreads'];
 
 const fixtures = process.env.FIXTURES
   ? JSON.parse(await fs.readFile(process.env.FIXTURES, 'utf8')) : null;
@@ -87,6 +87,7 @@ const idFor = url => crypto.createHash('sha1').update(url).digest('hex').slice(0
 const trimSummary = s => { s = plain(s); return s.length > 320 ? s.slice(0, 300).replace(/\s+\S*$/, '') + '…' : s; };
 
 // ---------- section classification ----------
+const SCOTLAND = /\b(scotland|scottish|scots|edinburgh|glasgow|aberdeen|dundee|inverness|stirling|holyrood|snp|highlands|hebrides|orkney|shetland|moray|fife|lanarkshire|ayrshire|swinney)\b/i;
 const DENMARK = /\b(denmark|danish|danes|copenhagen|aarhus|odense|aalborg|frederiksen|greenland|faroe)\b/i;
 const CLASSIFY = [
   ['Science', /\b(science|scientist|research|study|climate|species|space|nasa|physics|biology|chemistry|medicine|health|vaccine|disease|fossil|ecology|environment)\b/i],
@@ -213,6 +214,7 @@ async function fromRss(src) {
         const text = `${title} ${summary}`;
         let section = src.classify ? classify(text, feed.section) : feed.section;
         if (section !== 'Denmark' && src.lang !== 'da' && DENMARK.test(text)) section = 'Denmark';
+        else if (['UK', 'World', 'Business', 'Culture'].includes(section) && SCOTLAND.test(text)) section = 'Scotland';
         items.push({
           url, title, standfirst: summary, source: src.id, section, position: pos / S.maxItemsPerFeed,
           byline: plain(it.creator || it.author || '').slice(0, 120),
@@ -248,6 +250,7 @@ async function fromGuardian(src) {
       const standfirst = trimSummary(f.standfirst || f.trailText || '');
       let section = src.sectionMap[r.sectionId] || classify(`${title} ${standfirst}`, 'World');
       if (DENMARK.test(`${title} ${standfirst}`)) section = 'Denmark';
+      else if (['UK', 'World', 'Business', 'Culture'].includes(section) && SCOTLAND.test(`${title} ${standfirst}`)) section = 'Scotland';
       perSection[section] = (perSection[section] || 0) + 1;
       return {
         url: r.webUrl, title, standfirst, source: src.id, section,
@@ -257,6 +260,21 @@ async function fromGuardian(src) {
         fullHtml: f.body || '', lang: 'en',
       };
     });
+    for (const extra of src.extraTags || []) {
+      const eq = new URLSearchParams({ tag: extra.tag, 'order-by': 'newest', 'page-size': '15',
+        'show-fields': 'headline,standfirst,trailText,byline,body,wordcount,thumbnail', 'api-key': key || 'test' });
+      try {
+        const ej = JSON.parse(await fetchText(`https://content.guardianapis.com/search?${eq}`));
+        for (const r of ej.response?.results || []) {
+          if (r.type !== 'article') continue;
+          const f = r.fields || {};
+          const have = items.find(x => x.url === r.webUrl);
+          if (have) { have.section = extra.section; continue; }
+          items.push({ url: r.webUrl, title: plain(f.headline || r.webTitle), standfirst: trimSummary(f.standfirst || f.trailText || ''), source: src.id,
+            section: extra.section, position: 0.4, byline: plain(f.byline || ''), published: r.webPublicationDate, image: null, fullHtml: f.body || '', lang: 'en' });
+        }
+      } catch (e) { /* extra coverage is a bonus */ }
+    }
     if (src.longreadTag) {
       const from = new Date(Date.now() - S.longreadMaxAgeDays * 864e5).toISOString().slice(0, 10);
       const lq = new URLSearchParams({ tag: src.longreadTag, 'from-date': from, 'order-by': 'newest', 'page-size': '10',

@@ -92,3 +92,6 @@ body.reading .hello { display: none; }
 :root { --t-longreads: #ECE6DA; --d-longreads: #6B5A3A; }
 :root[data-theme="dark"] { --t-longreads: #2A2620; --d-longreads: #D8C49A; }
 @media (prefers-color-scheme: dark) { :root[data-theme="auto"] { --t-longreads: #2A2620; --d-longreads: #D8C49A; } }
+:root { --t-scotland: #DDE3EE; --d-scotland: #1F4E8C; }
+:root[data-theme="dark"] { --t-scotland: #1A2333; --d-scotland: #8FB2E8; }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] { --t-scotland: #1A2333; --d-scotland: #8FB2E8; } }

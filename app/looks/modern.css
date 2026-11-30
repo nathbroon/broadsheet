@@ -176,3 +176,4 @@ body.reading .colophon { display: none; }
 .offline-note { margin: 4px 0; padding: 8px 12px; font-size: .85rem; background: var(--card, transparent); border: 1px solid var(--line, var(--hair)); border-radius: var(--r, 0); }
 .btn:disabled { opacity: .5; cursor: default; }
 [data-sec="longreads"] { --tint: var(--t-longreads, var(--card)); --dot: var(--d-longreads, var(--accent)); }
+[data-sec="scotland"] { --tint: var(--t-scotland, var(--card)); --dot: var(--d-scotland, var(--accent)); }

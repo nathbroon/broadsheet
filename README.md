@@ -20,6 +20,10 @@ A personal newspaper: reputable, free-to-read sources laid out like a front page
 - Front-page weather from [Open-Meteo](https://open-meteo.com) (no key needed). It defaults to Aarhus, and you can pick a town or use your location in Settings.
 - Articles have a reading-progress bar, quick text-size buttons, the story's lead picture, and an "Up next" suggestion. Tap the update time in the header to check for a newer edition.
 
+## Scotland
+
+The Scotland section draws on BBC Scotland and STV News (extracted and encrypted), the Guardian's Scotland coverage (full text via the API), and any story from other sources that is clearly about Scotland.
+
 ## Longreads
 
 A Longreads section in every format gathers the long pieces: the Guardian's Long Read series (full text via the API), Quanta Magazine and Aeon essays (extracted and encrypted, like BBC), plus any story in the edition that runs 8 minutes or more. Long reads stay in the edition for 10 days rather than 36 hours.
