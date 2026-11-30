@@ -112,8 +112,8 @@ function reasons(a, broaden) {
 }
 
 // ---------------------------------------------------------------- data
-async function loadEdition() {
-  const res = await fetch('data/edition.json', { cache: 'no-cache' });
+async function loadEdition({ bust = false } = {}) {
+  const res = await fetch(`data/edition.json${bust ? `?t=${Date.now()}` : ''}`, { cache: bust ? 'no-store' : 'no-cache' });
   if (!res.ok) throw new Error(`edition ${res.status}`);
   state.edition = await res.json();
   state.offlineSaved = +res.headers.get('X-Broadsheet-Saved') || 0;
@@ -915,6 +915,17 @@ function settingsPage() {
       <div class="formats" role="radiogroup" aria-label="Format">${Object.entries(LOOKS).map(([k, v]) => `<button class="format${k === (p.look in LOOKS ? p.look : 'victorian') ? ' on' : ''}" role="radio" aria-checked="${k === p.look}" data-look="${k}">
         <span class="format-name">${v.name}</span><span class="format-blurb">${v.blurb}</span></button>`).join('')}</div>
     </section>
+    <section><h3>Fetch latest news</h3>
+      <p class="hint">New editions are built about every 30 minutes. With a GitHub token, tapping the update time at the top asks GitHub to build one straight away (about two minutes). The token stays on this device and is only sent to GitHub.</p>
+      <details><summary>How to make the token</summary><ol class="hint">
+        <li>On github.com, open <strong>Settings → Developer settings → Personal access tokens → Fine-grained tokens</strong> and choose <strong>Generate new token</strong>.</li>
+        <li>Name it “Broadsheet”, pick an expiry, and under <strong>Repository access</strong> choose <strong>Only select repositories → ${esc(GH.owner)}/${esc(GH.repo)}</strong>.</li>
+        <li>Under <strong>Permissions → Repository permissions</strong>, set <strong>Actions</strong> to <strong>Read and write</strong>. Leave everything else as it is.</li>
+        <li>Generate it, copy it and paste it below.</li></ol></details>
+      <div class="row"><input type="password" id="ghTok" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub token" value="${esc(ghToken())}"><button class="btn" id="ghSave">Save</button></div>
+      <div class="row"><button class="btn" id="ghRun">Fetch latest news now</button><button class="btn" id="ghClear">Forget token</button></div>
+      <p class="hint" id="ghStatus">${ghToken() ? 'Token saved on this device.' : 'No token yet: tapping the time only checks for an edition GitHub has already built.'}</p>
+    </section>
     <section><h3>Offline reading</h3>
       <p class="hint">Before a flight or anywhere without signal, save this edition. Every story’s full text and pictures are stored on this device, and Broadsheet opens them automatically when there’s no connection.</p>
       <label class="row"><input type="checkbox" id="offPics" checked> Include pictures</label>
@@ -953,6 +964,18 @@ function settingsPage() {
   main.querySelectorAll('[data-look]').forEach(b => b.onclick = () => {
     p.look = b.dataset.look; savePrefs(); applyPrefs(); renderChrome(); settingsPage(); toast(`${LOOKS[p.look].name} format`);
   });
+  const ghStatus = $('#ghStatus');
+  $('#ghSave').onclick = async () => {
+    const t = $('#ghTok').value.trim();
+    try { t ? localStorage.setItem('bs-gh', t) : localStorage.removeItem('bs-gh'); } catch {}
+    if (!t) { ghStatus.textContent = 'No token saved.'; return; }
+    ghStatus.textContent = 'Checking the token…';
+    const r = await ghFetch(`/workflows/${GH.workflow}`).catch(() => null);
+    ghStatus.textContent = r?.ok ? '✓ Token works. Tap the update time at the top, or the button here, to fetch the latest news.'
+      : r?.status === 401 ? 'GitHub didn’t accept that token.' : r ? `The token can’t see this repository’s builds (GitHub replied ${r.status}).` : 'Couldn’t reach GitHub just now.';
+  };
+  $('#ghRun').onclick = () => { if (!ghToken()) { ghStatus.textContent = 'Save a token first.'; return; } fetchLatest(msg => { ghStatus.textContent = msg; toast(msg, 8000); }); };
+  $('#ghClear').onclick = () => { try { localStorage.removeItem('bs-gh'); } catch {} $('#ghTok').value = ''; ghStatus.textContent = 'Token removed from this device.'; };
   const offStatus = $('#offStatus'), offBar = $('#offBar');
   const showOffline = () => {
     const m = offlineMeta();
@@ -1015,7 +1038,7 @@ function settingsPage() {
 }
 
 // ---------------------------------------------------------------- interactions
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400); }
+function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), ms); }
 
 document.addEventListener('click', ev => {
   const back = ev.target.closest('[data-back]');
@@ -1055,7 +1078,63 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { 
 // Card pictures that fail to load are simply left out.
 document.addEventListener('error', ev => { if (ev.target.matches?.('img.engraving, img.card-img')) ev.target.remove(); }, true);
 
+// ---------------------------------------------------------------- fetch latest news
+// Asks GitHub to run the "Build edition" workflow now, follows it, then loads the new edition.
+// The token is a fine-grained GitHub token limited to this repository's Actions; it is kept only in this
+// device's storage and sent only to api.github.com.
+const GH = (() => {
+  const owner = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : 'nathbroon';
+  const repo = location.hostname.endsWith('.github.io') && location.pathname.split('/')[1] || 'broadsheet';
+  return { owner, repo, workflow: 'edition.yml', api: `https://api.github.com/repos/${owner}/${repo}/actions` };
+})();
+const ghToken = () => { try { return localStorage.getItem('bs-gh') || ''; } catch { return ''; } };
+const ghFetch = (path, opts = {}) => fetch(`${GH.api}${path}`, { ...opts, headers: {
+  Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', Authorization: `Bearer ${ghToken()}`, ...(opts.headers || {}) } });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fetching = false;
+
+async function fetchLatest(report = msg => toast(msg, 8000)) {
+  if (fetching) { report('Already fetching the latest news…'); return; }
+  if (!navigator.onLine) { report('You’re offline'); return; }
+  fetching = true;
+  const before = state.edition?.generated;
+  const started = Date.now();
+  try {
+    report('Asking GitHub for a new edition…');
+    const d = await ghFetch(`/workflows/${GH.workflow}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'main' }) });
+    if (d.status === 401) throw new Error('GitHub didn’t accept the token. It may have expired; add a new one in Settings.');
+    if (d.status === 403 || d.status === 404) throw new Error('The token can’t run this build. Check it has Actions: Read and write for the broadsheet repository.');
+    if (!d.ok) throw new Error(`GitHub replied ${d.status}.`);
+    // follow the run
+    let run = null;
+    while (Date.now() - started < 8 * 60e3) {
+      await sleep(run ? 8000 : 4000);
+      const r = await ghFetch('/runs?event=workflow_dispatch&per_page=5').then(x => x.json()).catch(() => null);
+      run = r?.workflow_runs?.find(x => Date.parse(x.created_at) >= started - 60e3) || run;
+      if (!run) { report('Waiting for GitHub to start the build…'); continue; }
+      const secs = Math.round((Date.now() - started) / 1000);
+      if (run.status !== 'completed') { report(`${run.status === 'queued' ? 'Queued' : 'Gathering the news'}… ${secs}s`); continue; }
+      if (run.conclusion !== 'success') throw new Error(`The build ${run.conclusion}. Try again in a minute.`);
+      break;
+    }
+    if (!run || run.status !== 'completed') throw new Error('The build is taking longer than usual. The new edition will appear when it finishes.');
+    // the site updates a few seconds after the build finishes
+    report('Printing the new edition…');
+    for (let k = 0; k < 12; k++) {
+      await loadEdition({ bust: true }).catch(() => {});
+      if (state.edition?.generated !== before) break;
+      await sleep(5000);
+    }
+    await refreshWeather(true);
+    if (!routeNow().startsWith('#/a/')) route(); else renderChrome();
+    report(state.edition?.generated !== before ? `New edition · ${visible().filter(a => a.hasBody).length} stories` : 'Built, but the site hasn’t updated yet. Tap the time again shortly.');
+  } catch (e) {
+    report(e.message || 'Couldn’t reach GitHub');
+  } finally { fetching = false; }
+}
+
 async function refreshAll() {
+  if (ghToken()) return fetchLatest();
   toast('Checking for news…');
   const before = state.edition?.generated;
   try { await loadEdition(); } catch { toast('You seem to be offline'); return; }

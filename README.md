@@ -20,6 +20,10 @@ A personal newspaper: reputable, free-to-read sources laid out like a front page
 - Front-page weather from [Open-Meteo](https://open-meteo.com) (no key needed). It defaults to Aarhus, and you can pick a town or use your location in Settings.
 - Articles have a reading-progress bar, quick text-size buttons, the story's lead picture, and an "Up next" suggestion. Tap the update time in the header to check for a newer edition.
 
+## Fetch latest news
+
+Editions build about every 30 minutes, but GitHub can delay scheduled runs. To build one on demand from the app, create a **fine-grained personal access token** (github.com → Settings → Developer settings → Fine-grained tokens) with **Repository access: only `nathbroon/broadsheet`** and **Permissions → Actions: Read and write**. Paste it into Settings → **Fetch latest news**. Tapping the update time at the top then starts a build, shows its progress and loads the new edition, about two minutes later. The token is stored only on that device and is only ever sent to `api.github.com`.
+
 ## Reading offline
 
 Settings → **Offline reading** → **Save this edition for offline** stores every story's full text and pictures on the device. With no connection, for example on a flight, Broadsheet opens that saved edition automatically, in any format. A newer edition arriving before you lose signal doesn't replace the saved copy. Save again to refresh it, or remove it to free the space.
