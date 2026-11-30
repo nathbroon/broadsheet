@@ -1,6 +1,6 @@
 // Offline support: app shell cache-first, edition network-first, article text and images cached as read.
-const SHELL = 'bs-shell-v2', DATA = 'bs-data-v1', IMG = 'bs-img-v1';
-const SHELL_FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'fonts/inter-latin-wght-normal.woff2', 'fonts/newsreader-latin-wght-normal.woff2'];
+const SHELL = 'bs-shell-v3', DATA = 'bs-data-v1', IMG = 'bs-img-v1';
+const SHELL_FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'fonts/unifrakturmaguntia-latin-400-normal.woff2', 'fonts/im-fell-english-latin-400-normal.woff2', 'fonts/im-fell-english-latin-400-italic.woff2', 'fonts/im-fell-english-sc-latin-400-normal.woff2', 'fonts/old-standard-tt-latin-400-normal.woff2', 'fonts/old-standard-tt-latin-400-italic.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
