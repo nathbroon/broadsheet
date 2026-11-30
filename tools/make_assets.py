@@ -59,9 +59,20 @@ GLYPHS = {  # shortcut icons, drawn as simple strokes
 
 
 # ---------------------------------------------------------------- iOS / iPadOS launch screens (CSS px, pixel ratio)
-IPHONES = [(440, 956, 3), (402, 874, 3), (430, 932, 3), (393, 852, 3), (428, 926, 3), (390, 844, 3), (375, 812, 3),
+IPHONES = [(440, 956, 3), (420, 912, 3), (402, 874, 3), (430, 932, 3), (393, 852, 3), (428, 926, 3), (390, 844, 3), (375, 812, 3),
            (414, 896, 3), (414, 896, 2), (414, 736, 3), (375, 667, 2), (320, 568, 2)]
-IPADS = [(1032, 1376, 2), (1024, 1366, 2), (834, 1194, 2), (820, 1180, 2), (834, 1112, 2), (810, 1080, 2), (768, 1024, 2), (744, 1133, 2)]
+IPADS = [(1032, 1376, 2), (1024, 1366, 2), (834, 1210, 2), (834, 1194, 2), (820, 1180, 2), (834, 1112, 2), (810, 1080, 2), (768, 1024, 2), (744, 1133, 2)]
+
+
+def splash_html_stretchable(dark):
+    """iPadOS ignores landscape launch images and stretches the portrait one sideways (WebKit bug 241799),
+    so iPad launch screens hold only things that survive stretching: paper colour and a horizontal double rule."""
+    bg, ink = (PAPER_DARK, INK_DARK) if dark else (PAPER, INK)
+    return f'''<!doctype html><html><head><style>
+html,body {{ margin:0; height:100%; background:{bg}; }}
+body {{ display:flex; align-items:center; justify-content:center; }}
+div {{ width:34%; border-top:6px solid {ink}; border-bottom:3px solid {ink}; height:6px; opacity:.55; }}
+</style></head><body><div></div></body></html>'''
 
 
 def splash_html(dark):
@@ -178,19 +189,22 @@ def main():
 
         # launch screens
         (APP / '_splash.html').write_text(splash_html(False)); (APP / '_splash-dark.html').write_text(splash_html(True))
+        (APP / '_splash-ipad.html').write_text(splash_html_stretchable(False)); (APP / '_splash-ipad-dark.html').write_text(splash_html_stretchable(True))
         links = []
-        devices = [(w, h, r, 'portrait') for w, h, r in IPHONES] + [(w, h, r, o) for w, h, r in IPADS for o in ('portrait', 'landscape')]
-        for w, h, r, orient in devices:
+        # Portrait only: iPadOS shows the portrait image in landscape too (stretched), so landscape files are never used.
+        devices = [(w, h, r, 'portrait', False) for w, h, r in IPHONES] + [(w, h, r, 'portrait', True) for w, h, r in IPADS]
+        for w, h, r, orient, ipad in devices:
             vw, vh = (w, h) if orient == 'portrait' else (h, w)
             for dark in (False, True):
                 name = f'splash-{vw * r}x{vh * r}{"-dark" if dark else ""}.png'
                 ctx = b.new_context(viewport={'width': vw, 'height': vh}, device_scale_factor=r)
-                pg = ctx.new_page(); pg.goto((APP / ('_splash-dark.html' if dark else '_splash.html')).as_uri()); pg.wait_for_timeout(150)
+                page_file = f'_splash{"-ipad" if ipad else ""}{"-dark" if dark else ""}.html'
+                pg = ctx.new_page(); pg.goto((APP / page_file).as_uri()); pg.wait_for_timeout(150)
                 pg.screenshot(path=str(SPLASH / name)); ctx.close()
                 Image.open(SPLASH / name).convert('P', palette=Image.ADAPTIVE, colors=64).save(SPLASH / name, optimize=True)
-                media = f'(device-width: {w}px) and (device-height: {h}px) and (-webkit-device-pixel-ratio: {r}) and (orientation: {orient})'
+                media = f'(device-width: {w}px) and (device-height: {h}px) and (-webkit-device-pixel-ratio: {r})'
                 links.append(f'  <link rel="apple-touch-startup-image" media="{media}{" and (prefers-color-scheme: dark)" if dark else ""}" href="splash/{name}">')
-        (APP / '_splash.html').unlink(); (APP / '_splash-dark.html').unlink()
+        for f in ('_splash.html', '_splash-dark.html', '_splash-ipad.html', '_splash-ipad-dark.html'): (APP / f).unlink()
         # light first, dark last: devices that understand the dark query use it, others keep the light one
         links.sort(key=lambda l: 'dark' in l)
         index = (APP / 'index.html').read_text()
