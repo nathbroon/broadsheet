@@ -20,6 +20,10 @@ A personal newspaper: reputable, free-to-read sources laid out like a front page
 - Front-page weather from [Open-Meteo](https://open-meteo.com) (no key needed). It defaults to Aarhus, and you can pick a town or use your location in Settings.
 - Articles have a reading-progress bar, quick text-size buttons, the story's lead picture, and an "Up next" suggestion. Tap the update time in the header to check for a newer edition.
 
+## Reading offline
+
+Settings → **Offline reading** → **Save this edition for offline** stores every story's full text and pictures on the device. With no connection, for example on a flight, Broadsheet opens that saved edition automatically, in any format. A newer edition arriving before you lose signal doesn't replace the saved copy. Save again to refresh it, or remove it to free the space.
+
 ## Installing it as an app
 
 - **iPhone / iPad (Safari):** Share → **Add to Home Screen**. It opens full-screen with its own icon and a launch screen sized for every current iPhone and iPad, in light or dark.

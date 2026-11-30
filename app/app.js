@@ -116,6 +116,7 @@ async function loadEdition() {
   const res = await fetch('data/edition.json', { cache: 'no-cache' });
   if (!res.ok) throw new Error(`edition ${res.status}`);
   state.edition = await res.json();
+  state.offlineSaved = +res.headers.get('X-Broadsheet-Saved') || 0;
   state.byId = Object.fromEntries(state.edition.articles.map(a => [a.id, a]));
   state.tt = null; // teletext page numbers are per edition
   if (state.edition.crypto?.salt !== state.keyCache?.salt) state.keyCache = null;
@@ -153,6 +154,61 @@ async function getKey() {
   state.keyCache = { salt: c.salt, key };
   return key;
 }
+
+// ---------------------------------------------------------------- offline reading
+// Saves the whole current edition (text and pictures) into a cache the service worker keeps until it is replaced.
+const OFFLINE_CACHE = 'bs-offline';
+const offlineMeta = () => { try { return JSON.parse(localStorage.getItem('bs-offline') || 'null'); } catch { return null; } };
+async function saveOffline(onProgress, { pictures = true } = {}) {
+  if (!('caches' in window)) throw new Error('This browser can’t store pages for offline reading.');
+  navigator.storage?.persist?.().catch(() => {});
+  const ed = state.edition;
+  const arts = ed.articles.filter(a => a.hasBody && !state.prefs.hiddenSources.includes(a.source));
+  await caches.delete(OFFLINE_CACHE);
+  const cache = await caches.open(OFFLINE_CACHE);
+  const key = await getKey().catch(() => null);
+  const imgs = new Set(arts.map(a => a.image).filter(Boolean));
+  let done = 0, failed = 0;
+  const total = arts.length;
+  let i = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (i < arts.length) {
+      const a = arts[i++];
+      try {
+        const url = new URL(`data/a/${a.id}.json`, location.href).href;
+        const res = await fetch(url, { cache: 'no-cache' });
+        if (!res.ok) throw new Error(res.status);
+        await cache.put(url, res.clone());
+        if (pictures) {
+          const data = await res.json();
+          let body = data.body;
+          if (data.enc && key) body = (await decrypt(key, data.enc).catch(() => ({}))).body;
+          (body || '').replace(/<img[^>]+src="([^"]+)"/g, (_, src) => imgs.add(src.replace(/&amp;/g, '&')));
+        }
+      } catch { failed++; }
+      onProgress?.(++done, total, 'stories');
+    }
+  }));
+  if (pictures) {
+    const list = [...imgs]; let k = 0, n = 0; imgs.saved = 0;
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      while (k < list.length) {
+        const src = list[k++];
+        try { const r = await fetch(src, { mode: 'no-cors' }); await cache.put(src, r); imgs.saved++; } catch {}
+        onProgress?.(++n, list.length, 'pictures');
+      }
+    }));
+  }
+  // The edition itself goes in last, so it is only used offline once everything it points to is stored.
+  const savedAt = Date.now();
+  await cache.put(new URL('data/edition.json', location.href).href,
+    new Response(JSON.stringify(ed), { headers: { 'Content-Type': 'application/json', 'X-Broadsheet-Saved': String(savedAt) } }));
+  const est = await navigator.storage?.estimate?.().catch(() => null);
+  const meta = { at: savedAt, edition: ed.generated, stories: total - failed, failed, pictures: pictures ? imgs.saved || 0 : 0, mb: est?.usage ? +(est.usage / 1048576).toFixed(1) : null };
+  try { localStorage.setItem('bs-offline', JSON.stringify(meta)); } catch {}
+  return meta;
+}
+async function removeOffline() { await caches.delete(OFFLINE_CACHE); try { localStorage.removeItem('bs-offline'); } catch {} }
 
 // ---------------------------------------------------------------- formatting
 const fmtDate = d => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -725,7 +781,9 @@ function renderChrome() {
   $('#colophon').innerHTML = look.colophon(live);
 }
 
-function frontPage() { main.innerHTML = L().front(); }
+const offlineNote = () => state.offlineSaved
+  ? `<p class="offline-note">You’re offline. Reading the edition you saved ${new Date(state.offlineSaved).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.</p>` : '';
+function frontPage() { main.innerHTML = offlineNote() + L().front(); }
 function sectionPage(name) { main.innerHTML = L().section(name); }
 function sectionsIndex() {
   const counts = {};
@@ -857,6 +915,13 @@ function settingsPage() {
       <div class="formats" role="radiogroup" aria-label="Format">${Object.entries(LOOKS).map(([k, v]) => `<button class="format${k === (p.look in LOOKS ? p.look : 'victorian') ? ' on' : ''}" role="radio" aria-checked="${k === p.look}" data-look="${k}">
         <span class="format-name">${v.name}</span><span class="format-blurb">${v.blurb}</span></button>`).join('')}</div>
     </section>
+    <section><h3>Offline reading</h3>
+      <p class="hint">Before a flight or anywhere without signal, save this edition. Every story’s full text and pictures are stored on this device, and Broadsheet opens them automatically when there’s no connection.</p>
+      <label class="row"><input type="checkbox" id="offPics" checked> Include pictures</label>
+      <div class="row"><button class="btn" id="offSave">Save this edition for offline</button><button class="btn" id="offRemove">Remove saved copy</button></div>
+      <div class="offline-progress" hidden><i id="offBar"></i></div>
+      <p class="hint" id="offStatus"></p>
+    </section>
     <section><h3>Weather</h3>
       <label class="row"><input type="checkbox" id="wxOn" ${p.weatherOff ? '' : 'checked'}> Show the weather on the front page</label>
       <p class="hint">Forecast for <strong id="wxName">${esc(wxLoc().name)}</strong> from Open-Meteo.</p>
@@ -888,6 +953,22 @@ function settingsPage() {
   main.querySelectorAll('[data-look]').forEach(b => b.onclick = () => {
     p.look = b.dataset.look; savePrefs(); applyPrefs(); renderChrome(); settingsPage(); toast(`${LOOKS[p.look].name} format`);
   });
+  const offStatus = $('#offStatus'), offBar = $('#offBar');
+  const showOffline = () => {
+    const m = offlineMeta();
+    offStatus.textContent = m ? `✓ Saved ${new Date(m.at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: ${m.stories} stories${m.pictures ? `, ${m.pictures} pictures` : ''}${m.failed ? ` (${m.failed} couldn’t be saved)` : ''}${m.mb ? ` · about ${m.mb} MB on this device` : ''}.` : 'Nothing saved yet.';
+    $('#offRemove').disabled = !m;
+  };
+  showOffline();
+  $('#offSave').onclick = async ev => {
+    const btn = ev.target; btn.disabled = true; offBar.parentElement.hidden = false;
+    try {
+      await saveOffline((n, t, what) => { offBar.style.width = `${Math.round(n / Math.max(1, t) * 100)}%`; offStatus.textContent = `Saving ${what}… ${n} of ${t}`; }, { pictures: $('#offPics').checked });
+      showOffline(); toast('Saved for offline reading');
+    } catch (e) { offStatus.textContent = `Couldn’t save: ${e.message || 'no connection'}`; }
+    btn.disabled = false; offBar.parentElement.hidden = true; offBar.style.width = '0';
+  };
+  $('#offRemove').onclick = async () => { await removeOffline(); showOffline(); toast('Saved copy removed'); };
   const wxStatus = $('#wxStatus');
   const setLoc = async loc => { p.weatherLoc = loc; savePrefs(); $('#wxName').textContent = loc.name; state.wx = null; wxStatus.textContent = 'Fetching the forecast…';
     await refreshWeather(true); wxStatus.textContent = state.wx ? `✓ ${state.wx.temp}° and ${state.wx.text.toLowerCase()} in ${loc.name}` : 'Couldn’t reach the forecast service just now.'; };

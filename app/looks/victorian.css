@@ -223,3 +223,9 @@ body.reading .title { font-size: clamp(1.5rem, 6vw, 2.2rem); }
 body.reading .ear { display: none; }
 body.reading .colophon { display: none; }
 .story-meta { margin-bottom: 14px; }
+
+/* offline reading */
+.offline-progress { height: 6px; background: var(--line, var(--hair)); border-radius: 3px; overflow: hidden; margin: 4px 0; }
+.offline-progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.offline-note { margin: 4px 0; padding: 8px 12px; font-size: .85rem; background: var(--card, transparent); border: 1px solid var(--line, var(--hair)); border-radius: var(--r, 0); }
+.btn:disabled { opacity: .5; cursor: default; }
