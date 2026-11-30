@@ -202,9 +202,9 @@ function frontPage() {
     <section class="front-top">
       <div class="lead">${card(lead, { size: 'lead', read })}</div>
       <div class="top-list">${top.map(a => card(a, { size: 'small', read })).join('')}</div>
+      ${broaden.length ? `<div class="broaden-box" role="region" aria-labelledby="bh"><h2 id="bh" class="section-head">${isNew() ? 'Also important today' : 'Beyond your usual reading'}</h2>
+        <div class="grid-3">${broaden.map(a => card(a, { size: 'small', broaden: true, read })).join('')}</div></div>` : ''}
     </section>
-    ${broaden.length ? `<section class="broaden-box" aria-labelledby="bh"><h2 id="bh" class="section-head">${isNew() ? 'Also important today' : 'Beyond your usual reading'}</h2>
-      <div class="grid-3">${broaden.map(a => card(a, { size: 'small', broaden: true, read })).join('')}</div></section>` : ''}
     <div class="section-grid">
       ${sections.map(({ s, items }) => `<section class="section-block" aria-labelledby="sh-${s}">
         <h2 class="section-head" id="sh-${s}"><a href="#/s/${s}">${s}</a></h2>
