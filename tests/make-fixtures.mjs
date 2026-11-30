@@ -1,0 +1,98 @@
+// Generates offline fixtures that mimic each source, so the pipeline can be tested
+// without network access. Run: node tests/make-fixtures.mjs && FIXTURES=tests/fixtures/map.json EXTRACT_KEY=test node pipeline/build.mjs
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), 'fixtures');
+await fs.mkdir(dir, { recursive: true });
+const cfg = JSON.parse(await fs.readFile(path.resolve(dir, '../../sources.json'), 'utf8'));
+const now = Date.now();
+const d = h => new Date(now - h * 3600e3);
+const lorem = n => Array.from({ length: n }, (_, i) =>
+  `<p>Paragraph ${i + 1}. Officials said the measures would be reviewed in the coming weeks, while independent experts cautioned that the evidence base remained thin and that further data would be needed before firm conclusions could be drawn about the longer-term effects.</p>`).join('');
+
+const stories = {
+  World: ['Ceasefire talks resume in Geneva as envoys meet', 'Earthquake strikes off coast of Chile', 'Spain conservative party wins general election'],
+  UK: ['NHS waiting lists fall for third month', 'Bank holiday rail strikes called off'],
+  Science: ['Brain area role in speech decoded at last', 'Life-saving cancer drug pumped out by a plant', 'Glaciers in Greenland melting faster than expected'],
+  Technology: ['European regulators open inquiry into AI chatbots', 'Quantum computer breaks error-correction record'],
+  Business: ['Inflation in eurozone eases to 2.1 percent', 'Shipping giant Maersk raises profit outlook'],
+  Culture: ['Booker prize winner announced in London', 'Museum returns looted bronzes to Nigeria'],
+  Denmark: ['Regeringen præsenterer ny klimaplan', 'Aarhus får ny letbanestrækning'],
+};
+
+const map = {};
+const page = (title, url) => `<!doctype html><html><head><title>${title}</title></head><body>
+<header class="site-header"><nav>Home News Sport</nav></header>
+<main><article>
+<h1>${title}</h1>
+<div class="byline">By Jane Reporter</div>
+<figure><img src="/img/lead-${encodeURIComponent(title.slice(0, 8))}.jpg" width="976"><figcaption>Delegates arrive for the opening session on Monday morning</figcaption></figure>
+${lorem(4)}
+<img src="/img/inline-uncaptioned.jpg" width="800">
+<div class="author-headshot"><figure><img src="/img/author.jpg" width="100"><figcaption>Jane Reporter is our correspondent</figcaption></figure></div>
+${lorem(3)}
+<div class="related-stories"><h3>Related</h3><ul><li><a href="/x">Other story</a></li></ul></div>
+<figure><img srcset="/img/chart-480.png 480w, /img/chart-976.png 976w, /img/chart-2000.png 2000w" src="/img/chart-480.png"><figcaption>Chart showing the change in figures since 2019</figcaption></figure>
+${lorem(2)}
+<div class="newsletter-signup"><p>Sign up for our daily briefing</p></div>
+</article></main>
+<aside class="promo">Most read</aside><footer>© Publisher</footer></body></html>`;
+
+function rss(items, { mediaThumb = false, content = false } = {}) {
+  return `<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>t</title><link>https://x</link><description>d</description>
+${items.map(i => `<item><title><![CDATA[${i.title}]]></title><link>${i.url}</link><description><![CDATA[${i.summary}]]></description><pubDate>${i.date.toUTCString()}</pubDate>
+${mediaThumb ? `<media:thumbnail width="240" height="135" url="${i.url.replace(/\/[^/]*$/, '')}/thumb.jpg"/>` : ''}
+${content ? `<content:encoded><![CDATA[${i.content}]]></content:encoded><dc:creator>${i.author || 'Staff'}</dc:creator>` : ''}</item>`).join('\n')}
+</channel></rss>`;
+}
+
+let n = 0;
+const BANK = 'harbour orchard violin glacier lantern meadow copper falcon tundra ribbon saffron quarry beacon thimble walnut prairie compass ember lagoon marble cobalt willow anchor pepper summit basalt heron canyon velvet granite cedar moth ferry pebble'.split(' ');
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const uniqueTitle = () => { const w = []; while (w.length < 5) { const x = BANK[Math.floor(rnd() * BANK.length)]; if (!w.includes(x)) w.push(x); } return w.join(' ').replace(/^./, c => c.toUpperCase()) + ' report'; };
+for (const src of cfg.sources) {
+  if (src.type === 'guardian') {
+    const results = [];
+    for (const [sec, titles] of Object.entries(stories)) {
+      if (sec === 'Denmark') continue;
+      const secId = { World: 'world', UK: 'uk-news', Science: 'science', Technology: 'technology', Business: 'business', Culture: 'books' }[sec];
+      titles.slice(0, 2).forEach((t, i) => results.push({
+        type: 'article', sectionId: secId, webTitle: t, webUrl: `https://www.theguardian.com/${secId}/2026/nov/30/g-${n++}`,
+        webPublicationDate: d(i + 1).toISOString(),
+        fields: { headline: t + (i ? '' : ' – report'), standfirst: `<p>The Guardian's account of ${t.toLowerCase()}.</p>`, byline: 'Guardian staff',
+          body: `<figure class="element-image"><img src="https://i.guim.co.uk/x.jpg"><figcaption>A captioned Guardian image that must be dropped</figcaption></figure>${lorem(6)}<aside class="element-rich-link"><p>Related: something</p></aside>` },
+      }));
+    }
+    const f = 'guardian.json';
+    await fs.writeFile(path.join(dir, f), JSON.stringify({ response: { results } }));
+    // Guardian URL includes the query string; map by prefix in the test harness instead.
+    map.__guardian = f;
+    continue;
+  }
+  for (const feed of src.feeds) {
+    const sec = feed.section;
+    let titles = stories[sec] || stories.World;
+    if (src.id === 'dr' && sec === 'World') titles = ['Krig i Mellemøsten: nye forhandlinger'];
+    const items = titles.map((t0, i) => {
+      const t = i === 0 ? t0 : uniqueTitle();
+      const slug = `${src.id}-${sec}-${i}`.toLowerCase();
+      let url = `https://news.example/${src.id}/${slug}`;
+      if (src.id === 'nature') url = `https://www.nature.com/articles/${i === 1 ? 's41586-026-0000' : 'd41586-026-0'}${i}`;
+      if (src.id === 'aljazeera' && i === 2) url = `https://www.aljazeera.com/video/newsfeed/${slug}`;
+      map[url] = `page-${slug}.html`;
+      return {
+        title: src.stripTitleSuffix ? t + src.stripTitleSuffix : (src.id === 'nature' && i === 1 ? 'Author Correction: ' + t : t),
+        url, date: d(i * 3 + 0.5), summary: src.id === 'reuters' || src.id === 'ap' ? `<a href="${url}">${t}</a>` : `Summary from ${src.name}: ${t}. ${sec === 'World' && i === 0 ? 'Danish officials attended.' : ''}`,
+        content: `<p>Lead paragraph for ${t}.</p>${lorem(5)}<img src="https://pixel.example/1x1.gif" width="1" height="1"><p>The post ${t} appeared first on ProPublica.</p>`,
+      };
+    });
+    for (const it of items) await fs.writeFile(path.join(dir, map[it.url]), page(it.title, it.url));
+    const f = `feed-${n++}.xml`;
+    await fs.writeFile(path.join(dir, f), rss(items, { mediaThumb: src.id === 'bbc', content: src.text === 'full' }));
+    map[feed.url] = f;
+  }
+}
+// One page that fails extraction (too short)
+await fs.writeFile(path.join(dir, 'map.json'), JSON.stringify(map, null, 1));
+console.log(`fixtures written: ${Object.keys(map).length}`);

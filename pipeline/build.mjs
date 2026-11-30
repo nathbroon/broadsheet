@@ -1,0 +1,399 @@
+// Broadsheet edition builder.
+// Fetches every source in sources.json, extracts clean article text, filters images,
+// de-duplicates stories across outlets and writes site/data/edition.json plus one
+// JSON file per article under site/data/a/.
+//
+// Environment:
+//   GUARDIAN_API_KEY  Guardian Open Platform key (source skipped if missing)
+//   EXTRACT_KEY       passphrase used to encrypt text extracted from publisher pages.
+//                     Without it, "extract" sources fall back to headline + summary,
+//                     so no publisher text is ever published in the clear.
+//   FIXTURES          optional path to a JSON map of url -> local file (for tests)
+//   OUT_DIR           output directory (default: site)
+
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import Parser from 'rss-parser';
+import { JSDOM, VirtualConsole } from 'jsdom';
+import { Readability } from '@mozilla/readability';
+import sanitizeHtml from 'sanitize-html';
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const OUT = path.resolve(ROOT, process.env.OUT_DIR || 'site');
+const CACHE_FILE = path.join(ROOT, '.cache', 'articles.json');
+const config = JSON.parse(await fs.readFile(path.join(ROOT, 'sources.json'), 'utf8'));
+const S = config.settings;
+const SECTIONS = ['World', 'UK', 'Denmark', 'Science', 'Technology', 'Business', 'Culture'];
+
+const fixtures = process.env.FIXTURES
+  ? JSON.parse(await fs.readFile(process.env.FIXTURES, 'utf8')) : null;
+const virtualConsole = new VirtualConsole(); // silence jsdom CSS noise
+
+// ---------- fetching ----------
+async function fetchText(url, { accept = '*/*' } = {}) {
+  if (fixtures) {
+    const f = fixtures[url] || (url.startsWith('https://content.guardianapis.com/') && fixtures.__guardian);
+    if (!f) throw new Error('no fixture');
+    return fs.readFile(path.resolve(path.dirname(process.env.FIXTURES), f), 'utf8');
+  }
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': S.userAgent, Accept: accept },
+        signal: AbortSignal.timeout(20000),
+        redirect: 'follow',
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.text();
+    } catch (e) { lastErr = e; await sleep(1500); }
+  }
+  throw lastErr;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function pool(items, n, fn) {
+  const out = []; let i = 0;
+  await Promise.all(Array.from({ length: n }, async () => {
+    while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); }
+  }));
+  return out;
+}
+
+// ---------- text helpers ----------
+const STOP = new Set(('a an and are as at be been but by for from has have he her his how i in into is it its ' +
+  'new not of on or over our says said she that the their them they this to up us was we were what when where which ' +
+  'who why will with after amid about more than could would should may can just year years first last out off back ' +
+  'live latest news update updates video watch analysis opinion' +
+  ' og i en et at er det den de som på af til med for har var ikke fra om men så kan skal vil efter').split(' '));
+
+function plain(html = '') {
+  return html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"').replace(/&#39;|&#x27;|&rsquo;/g, "'").replace(/&[a-z#0-9]+;/gi, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+function tokens(s) {
+  return (s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    .match(/[a-z0-9æøå]+/g) || []).filter(w => w.length > 2 && !STOP.has(w));
+}
+function keywords(title, standfirst) {
+  const counts = new Map();
+  for (const w of tokens(title)) counts.set(w, (counts.get(w) || 0) + 2);
+  for (const w of tokens(standfirst || '')) counts.set(w, (counts.get(w) || 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([w]) => w);
+}
+const idFor = url => crypto.createHash('sha1').update(url).digest('hex').slice(0, 12);
+const trimSummary = s => { s = plain(s); return s.length > 320 ? s.slice(0, 300).replace(/\s+\S*$/, '') + '…' : s; };
+
+// ---------- section classification ----------
+const DENMARK = /\b(denmark|danish|danes|copenhagen|aarhus|odense|aalborg|frederiksen|greenland|faroe)\b/i;
+const CLASSIFY = [
+  ['Science', /\b(science|scientist|research|study|climate|species|space|nasa|physics|biology|chemistry|medicine|health|vaccine|disease|fossil|ecology|environment)\b/i],
+  ['Technology', /\b(tech|technology|ai|artificial intelligence|software|internet|cyber|apple|google|microsoft|chip|robot|computing|data)\b/i],
+  ['Business', /\b(economy|economic|business|market|markets|stocks|inflation|trade|tariff|bank|company|companies|jobs|interest rates?)\b/i],
+  ['Culture', /\b(film|music|book|books|art|arts|theatre|museum|novel|album|television|tv|festival|culture)\b/i],
+  ['UK', /\b(uk|britain|british|england|scotland|wales|london|westminster|nhs)\b/i],
+];
+function classify(text, fallback) {
+  for (const [sec, re] of CLASSIFY) if (re.test(text)) return sec;
+  return fallback;
+}
+
+// ---------- body cleaning: keep text + captioned in-body images only ----------
+const JUNK = /(^|[\s_-])(related|promo|newsletter|share|sharing|social|advert|advertisement|ad-slot|ads|byline|author|headshot|avatar|subscribe|recommend|more-on|read-more|signup|sign-up|outbrain|taboola|comments?|tags?|breadcrumb|toolbar|disclosure|donate)([\s_-]|$)/i;
+
+function bestSrc(img, base) {
+  const cands = [];
+  for (const attr of ['srcset', 'data-srcset']) {
+    const v = img.getAttribute(attr);
+    if (v) for (const part of v.split(',')) {
+      const [u, w] = part.trim().split(/\s+/);
+      cands.push({ u, w: parseInt(w) || 0 });
+    }
+  }
+  const sized = cands.filter(c => c.w && c.w <= 1300).sort((a, b) => b.w - a.w);
+  let src = sized[0]?.u || img.getAttribute('data-src') || img.getAttribute('src') || cands[0]?.u;
+  if (!src || src.startsWith('data:')) return null;
+  try { return new URL(src, base).href; } catch { return null; }
+}
+
+function cleanBody(html, base, allowImages) {
+  const dom = new JSDOM(`<body>${html}</body>`, { url: base, virtualConsole });
+  const doc = dom.window.document;
+  doc.querySelectorAll('script,style,iframe,form,button,nav,aside,footer,header,svg,noscript,video,audio,object,embed,input,select')
+    .forEach(n => n.remove());
+  doc.querySelectorAll('[class],[id],[data-component]').forEach(n => {
+    if (n.tagName === 'FIGCAPTION') return;
+    const label = `${n.getAttribute('class') || ''} ${n.id || ''} ${n.getAttribute('data-component') || ''}`;
+    // Never drop a large container just because its class mentions e.g. "share".
+    if (JUNK.test(label) && n.querySelectorAll('p').length < 4) n.remove();
+  });
+
+  // Images: only inside a <figure> that has a real caption.
+  doc.querySelectorAll('img').forEach(img => {
+    const fig = img.closest('figure');
+    const cap = fig?.querySelector('figcaption');
+    const capText = cap ? cap.textContent.replace(/\s+/g, ' ').trim() : '';
+    const w = parseInt(img.getAttribute('width') || '0');
+    const src = bestSrc(img, base);
+    if (!allowImages || !fig || capText.length < 12 || !src || (w && w < 240) || /pixel|tracking|1x1|spacer/i.test(src)) {
+      (img.closest('picture') || img).remove();
+      return;
+    }
+    const clean = doc.createElement('img');
+    clean.setAttribute('src', src);
+    clean.setAttribute('alt', img.getAttribute('alt') || '');
+    clean.setAttribute('loading', 'lazy');
+    (img.closest('picture') || img).replaceWith(clean);
+  });
+  // Figures that lost their image (or never had one) keep nothing.
+  doc.querySelectorAll('figure').forEach(f => { if (!f.querySelector('img')) f.remove(); });
+
+  const out = sanitizeHtml(doc.body.innerHTML, {
+    allowedTags: ['p', 'h2', 'h3', 'h4', 'blockquote', 'ul', 'ol', 'li', 'figure', 'img', 'figcaption', 'em', 'strong', 'b', 'i', 'a', 'br', 'sup', 'sub'],
+    allowedAttributes: { a: ['href'], img: ['src', 'alt', 'loading'] },
+    allowedSchemes: ['https', 'http', 'mailto'],
+    transformTags: {
+      h1: 'h2',
+      a: (tag, attribs) => ({ tagName: 'a', attribs: { href: attribs.href ? new URL(attribs.href, base).href : '' } }),
+    },
+    exclusiveFilter: f => (f.tag === 'p' || f.tag === 'li' || f.tag === 'h2' || f.tag === 'h3') && !f.text.trim() && !f.mediaChildren?.length,
+  });
+  // Drop boilerplate lines that add nothing for a reader.
+  return out
+    .replace(/<p>[^<]*(appeared first on ProPublica|This article is republished from|Read the original article|Sign up for|Subscribe to)[\s\S]*?<\/p>/gi, '')
+    .replace(/(<br\s*\/?>\s*){2,}/g, '<br>')
+    .trim();
+}
+const wordCount = html => plain(html).split(' ').filter(Boolean).length;
+
+// ---------- extraction from publisher pages ----------
+async function extract(url, allowImages) {
+  const html = await fetchText(url, { accept: 'text/html' });
+  const dom = new JSDOM(html, { url, virtualConsole });
+  const art = new Readability(dom.window.document, { charThreshold: 400, keepClasses: true }).parse();
+  if (!art?.content) throw new Error('readability found no article');
+  const body = cleanBody(art.content, url, allowImages);
+  if (wordCount(body) < 120) throw new Error('too little text');
+  return { body, byline: art.byline ? plain(art.byline).slice(0, 120) : '' };
+}
+
+// ---------- sources ----------
+const parser = new Parser({
+  customFields: { item: [['content:encoded', 'contentEncoded'], ['media:content', 'mediaContent', { keepArray: true }],
+    ['media:thumbnail', 'mediaThumbnail', { keepArray: true }], ['dc:creator', 'creator'], ['dc:date', 'dcDate']] },
+});
+
+function thumbOf(item) {
+  const pick = arr => (arr || []).map(m => m?.$?.url).filter(Boolean).pop();
+  const u = pick(item.mediaThumbnail) || pick(item.mediaContent) || (item.enclosure?.type?.startsWith('image') ? item.enclosure.url : null) || null;
+  // BBC thumbnails are 240px wide; their image service serves larger sizes at the same path.
+  return u ? u.replace(/(ichef\.bbci\.co\.uk\/(?:ace|news)\/(?:standard|ws)\/)\d+\//, '$1800/') : null;
+}
+
+async function fromRss(src) {
+  const items = [];
+  const errors = [];
+  for (const feed of src.feeds) {
+    try {
+      const xml = await fetchText(feed.url, { accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' });
+      const parsed = await parser.parseString(xml);
+      let pos = 0;
+      for (const it of parsed.items) {
+        let url = it.link; let title = plain(it.title || '');
+        if (!url || !title) continue;
+        if (src.onlyUrlPattern && !new RegExp(src.onlyUrlPattern).test(url)) continue;
+        if (src.skipUrlPattern && new RegExp(src.skipUrlPattern).test(url)) continue;
+        if (src.skipTitlePattern && new RegExp(src.skipTitlePattern, 'i').test(title)) continue;
+        if (src.stripTitleSuffix && title.endsWith(src.stripTitleSuffix)) title = title.slice(0, -src.stripTitleSuffix.length).trim();
+        url = url.replace(/[?&]traffic_source=rss$/, '');
+        const isGoogle = /news\.google\.com/.test(feed.url);
+        const summary = isGoogle ? '' : trimSummary(it.contentSnippet || it.summary || it.description || '');
+        const text = `${title} ${summary}`;
+        let section = src.classify ? classify(text, feed.section) : feed.section;
+        if (section !== 'Denmark' && src.lang !== 'da' && DENMARK.test(text)) section = 'Denmark';
+        items.push({
+          url, title, standfirst: summary, source: src.id, section, position: pos / S.maxItemsPerFeed,
+          byline: plain(it.creator || it.author || '').slice(0, 120),
+          published: new Date(it.isoDate || it.pubDate || it.dcDate || Date.now()).toISOString(),
+          image: src.images ? thumbOf(it) : null,
+          fullHtml: src.text === 'full' ? (it.contentEncoded || it.content || '') : null,
+          lang: src.lang || 'en',
+        });
+        if (++pos >= S.maxItemsPerFeed) break;
+      }
+    } catch (e) { errors.push(`${feed.url}: ${e.message}`); }
+  }
+  return { items, errors };
+}
+
+async function fromGuardian(src) {
+  const key = process.env.GUARDIAN_API_KEY;
+  if (!key && !fixtures) return { items: [], errors: ['GUARDIAN_API_KEY not set'] };
+  const q = new URLSearchParams({
+    section: src.sections.join('|'), 'order-by': 'newest', 'page-size': '50',
+    'show-fields': 'headline,standfirst,trailText,byline,body,wordcount,thumbnail', 'api-key': key || 'test',
+  });
+  try {
+    const json = JSON.parse(await fetchText(`https://content.guardianapis.com/search?${q}`));
+    const results = json.response?.results || [];
+    const perSection = {};
+    const items = results.filter(r => r.type === 'article').map(r => {
+      const f = r.fields || {};
+      const title = plain(f.headline || r.webTitle);
+      const standfirst = trimSummary(f.standfirst || f.trailText || '');
+      let section = src.sectionMap[r.sectionId] || classify(`${title} ${standfirst}`, 'World');
+      if (DENMARK.test(`${title} ${standfirst}`)) section = 'Denmark';
+      perSection[section] = (perSection[section] || 0) + 1;
+      return {
+        url: r.webUrl, title, standfirst, source: src.id, section,
+        position: Math.min(1, perSection[section] / S.maxItemsPerFeed),
+        byline: plain(f.byline || ''), published: r.webPublicationDate,
+        image: src.images ? f.thumbnail || null : null,
+        fullHtml: f.body || '', lang: 'en',
+      };
+    });
+    return { items, errors: [] };
+  } catch (e) { return { items: [], errors: [e.message] }; }
+}
+
+// ---------- de-duplication ----------
+function jaccard(a, b) {
+  const A = new Set(a), B = new Set(b);
+  let inter = 0; for (const x of A) if (B.has(x)) inter++;
+  return { j: inter / (A.size + B.size - inter || 1), inter };
+}
+function cluster(items, order) {
+  const clusters = [];
+  for (const it of items) {
+    it._tok = tokens(it.title);
+    const hit = clusters.find(c => c.some(o => {
+      if (o.source === it.source) return false;
+      const { j, inter } = jaccard(o._tok, it._tok);
+      return j >= 0.5 || (inter >= 4 && j >= 0.3);
+    }));
+    hit ? hit.push(it) : clusters.push([it]);
+  }
+  const rank = { full: 0, extract: 1, summary: 2 };
+  return clusters.map(c => {
+    c.sort((a, b) => (rank[a.mode] - rank[b.mode]) || (order[a.source] - order[b.source]));
+    return c;
+  });
+}
+
+// ---------- encryption for extracted text ----------
+function makeCrypto(pass) {
+  const salt = crypto.randomBytes(16);
+  const iter = 210000;
+  const key = crypto.pbkdf2Sync(pass, salt, iter, 32, 'sha256');
+  const enc = obj => {
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const ct = Buffer.concat([c.update(JSON.stringify(obj), 'utf8'), c.final(), c.getAuthTag()]);
+    return { iv: iv.toString('base64'), ct: ct.toString('base64') };
+  };
+  return { meta: { salt: salt.toString('base64'), iter, check: enc({ ok: 'broadsheet' }) }, enc };
+}
+
+// ---------- main ----------
+async function main() {
+  const started = Date.now();
+  let cache = {};
+  try { cache = JSON.parse(await fs.readFile(CACHE_FILE, 'utf8')); } catch {}
+  const pass = process.env.EXTRACT_KEY || '';
+  const cryp = pass ? makeCrypto(pass) : null;
+
+  const order = Object.fromEntries(config.sources.map((s, i) => [s.id, i]));
+  const byId = Object.fromEntries(config.sources.map(s => [s.id, s]));
+  const status = [];
+  let all = [];
+  for (const src of config.sources) {
+    const { items, errors } = src.type === 'guardian' ? await fromGuardian(src) : await fromRss(src);
+    // A source asked to extract falls back to summary when no passphrase is configured.
+    const mode = src.text === 'extract' && !cryp ? 'summary' : src.text;
+    items.forEach(it => { it.mode = mode; });
+    status.push({ id: src.id, name: src.name, licence: src.licence || null, count: items.length, mode, errors });
+    all.push(...items);
+    console.log(`${src.name.padEnd(20)} ${String(items.length).padStart(3)} items  ${mode}${errors.length ? '  ! ' + errors.join('; ') : ''}`);
+  }
+
+  const cutoff = Date.now() - S.maxAgeHours * 3600e3;
+  const seen = new Set();
+  all = all.filter(it => {
+    if (seen.has(it.url)) return false; seen.add(it.url);
+    const t = Date.parse(it.published);
+    return !Number.isFinite(t) || t >= cutoff;
+  });
+
+  const clusters = cluster(all, order);
+
+  // Bodies: full-text sources clean the supplied HTML; extract sources fetch the page
+  // (only the lead item of each cluster, and cached across runs).
+  const leads = clusters.map(c => c[0]);
+  let extracted = 0, failed = 0;
+  await pool(leads, 4, async it => {
+    const src = byId[it.source];
+    try {
+      if (it.mode === 'full') {
+        it.body = cleanBody(it.fullHtml, it.url, src.images);
+      } else if (it.mode === 'extract') {
+        const hit = cache[it.url];
+        if (hit) { it.body = hit.body; it.byline ||= hit.byline; }
+        else {
+          const r = await extract(it.url, src.images);
+          it.body = r.body; it.byline ||= r.byline; extracted++;
+          cache[it.url] = { ...r, at: Date.now() };
+        }
+      }
+    } catch (e) { failed++; it.body = null; }
+    delete it.fullHtml;
+  });
+
+  // Importance: how many outlets cover it, where it sits in feeds, how recent it is.
+  const now = Date.now();
+  const articles = clusters.map(c => {
+    const it = c[0];
+    const outlets = new Set(c.map(x => x.source)).size;
+    const ageH = Math.max(0, (now - Date.parse(it.published)) / 3600e3) || 0;
+    const raw = (outlets - 1) * 1.0 + (1 - Math.min(...c.map(x => x.position))) * 0.6 + Math.exp(-ageH / 12) * 0.8;
+    const words = it.body ? wordCount(it.body) : 0;
+    return {
+      id: idFor(it.url), title: it.title, standfirst: it.standfirst || c.find(x => x.standfirst)?.standfirst || '',
+      source: it.source, sourceName: byId[it.source].name, section: it.section, byline: it.byline || '',
+      published: it.published, url: it.url, image: it.image || c.find(x => x.image)?.image || null,
+      lang: it.lang, outlets, raw,
+      readingMinutes: words ? Math.max(1, Math.round(words / 230)) : 0,
+      hasBody: !!it.body, encrypted: !!(it.body && it.mode === 'extract'),
+      keywords: keywords(it.title, it.standfirst),
+      alsoIn: c.slice(1).map(x => ({ source: x.source, name: byId[x.source].name, url: x.url, title: x.title })),
+      _body: it.body,
+    };
+  });
+  const maxRaw = Math.max(...articles.map(a => a.raw), 1);
+  articles.forEach(a => { a.importance = +(a.raw / maxRaw).toFixed(3); delete a.raw; });
+  articles.sort((a, b) => b.importance - a.importance);
+
+  // Write output.
+  await fs.mkdir(path.join(OUT, 'data', 'a'), { recursive: true });
+  for (const a of articles) {
+    if (!a._body) { delete a._body; continue; }
+    const payload = a.encrypted ? { id: a.id, enc: cryp.enc({ body: a._body }) } : { id: a.id, body: a._body };
+    await fs.writeFile(path.join(OUT, 'data', 'a', `${a.id}.json`), JSON.stringify(payload));
+    delete a._body;
+  }
+  const edition = {
+    generated: new Date().toISOString(), id: idFor(String(Date.now())),
+    sections: SECTIONS, sources: status, crypto: cryp ? cryp.meta : null, articles,
+  };
+  await fs.writeFile(path.join(OUT, 'data', 'edition.json'), JSON.stringify(edition));
+
+  // Prune cache entries older than three days.
+  for (const [u, v] of Object.entries(cache)) if (now - (v.at || 0) > 3 * 86400e3) delete cache[u];
+  await fs.mkdir(path.dirname(CACHE_FILE), { recursive: true });
+  await fs.writeFile(CACHE_FILE, JSON.stringify(cache));
+
+  console.log(`\n${articles.length} stories from ${all.length} items; ${extracted} newly extracted, ${failed} failed; ${((Date.now() - started) / 1000).toFixed(1)}s`);
+}
+
+main().catch(e => { console.error(e); process.exit(1); });

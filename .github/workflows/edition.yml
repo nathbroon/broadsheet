@@ -1,0 +1,62 @@
+name: Build edition
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'   # every 30 minutes (GitHub may delay scheduled runs at busy times)
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # Extracted article text is cached between runs so each page is fetched only once.
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: extract-cache-${{ github.run_id }}
+          restore-keys: extract-cache-
+
+      - name: Build edition
+        run: npm run build
+        env:
+          GUARDIAN_API_KEY: ${{ secrets.GUARDIAN_API_KEY }}
+          EXTRACT_KEY: ${{ secrets.EXTRACT_KEY }}
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .cache
+          key: extract-cache-${{ github.run_id }}
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,19 @@
+{
+  "name": "broadsheet",
+  "version": "1.0.0",
+  "description": "Personal newspaper PWA",
+  "scripts": {
+    "build": "rm -rf site && cp -r app site && node pipeline/build.mjs",
+    "test": "node tests/make-fixtures.mjs && rm -rf site && cp -r app site && FIXTURES=tests/fixtures/map.json EXTRACT_KEY=test node pipeline/build.mjs",
+    "serve": "npx --yes http-server site -p 8080 -c-1"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "jsdom": "^31.0.1",
+    "rss-parser": "^3.13.0",
+    "sanitize-html": "^2.18.2"
+  },
+  "private": true,
+  "type": "module"
+}
