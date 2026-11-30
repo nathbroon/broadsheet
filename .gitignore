@@ -2,3 +2,4 @@ node_modules/
 site/
 .cache/
 tests/fixtures/
+.preview-site/

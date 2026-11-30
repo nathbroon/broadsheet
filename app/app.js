@@ -48,8 +48,15 @@ async function loadLocal() {
 const saveModel = () => db.set('model', state.model).catch(() => {});
 const savePrefs = () => { try { localStorage.setItem('bs-pass', state.prefs.passphrase || ''); } catch {} return db.set('prefs', state.prefs).catch(() => {}); };
 
+// Browser chrome (Safari tab bar, desktop app title bar) takes the colour of the current format and theme.
+function syncThemeColor() {
+  const bg = getComputedStyle(document.documentElement).backgroundColor;
+  if (bg && bg !== 'rgba(0, 0, 0, 0)') document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', bg));
+}
 function applyPrefs() {
   applyLook();
+  requestAnimationFrame(syncThemeColor);
+  document.querySelectorAll('link[data-look-css]').forEach(l => l.addEventListener('load', syncThemeColor, { once: true }));
   const root = document.documentElement;
   root.dataset.theme = state.prefs.theme;
   root.style.setProperty('--scale', state.prefs.scale);
@@ -962,7 +969,7 @@ document.addEventListener('click', ev => {
     applyPrefs(); savePrefs(); toast(`Text ${Math.round(state.prefs.scale * 100)}%`);
   }
 });
-matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => state.edition && renderChrome());
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { syncThemeColor(); if (state.edition) renderChrome(); });
 
 // Card pictures that fail to load are simply left out.
 document.addEventListener('error', ev => { if (ev.target.matches?.('img.engraving, img.card-img')) ev.target.remove(); }, true);
