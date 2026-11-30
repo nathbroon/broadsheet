@@ -229,8 +229,11 @@ async function fromRss(src) {
 }
 
 async function fromGuardian(src) {
-  const key = process.env.GUARDIAN_API_KEY;
+  // Guardian keys are UUIDs; pick one out even if extra text (e.g. the whole email) was pasted.
+  const rawKey = process.env.GUARDIAN_API_KEY || '';
+  const key = (rawKey.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [rawKey.trim()])[0];
   if (!key && !fixtures) return { items: [], errors: ['GUARDIAN_API_KEY not set'] };
+  if (rawKey) console.log(`Guardian key: ${rawKey.length} characters supplied, using ${key.length}${key.length === 36 ? ' (looks valid)' : ' (expected 36 — check the secret)'}`);
   const q = new URLSearchParams({
     section: src.sections.join('|'), 'order-by': 'newest', 'page-size': '50',
     'show-fields': 'headline,standfirst,trailText,byline,body,wordcount,thumbnail', 'api-key': key || 'test',
