@@ -18,13 +18,14 @@ import Parser from 'rss-parser';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { Readability } from '@mozilla/readability';
 import sanitizeHtml from 'sanitize-html';
+import { beetonItems } from './kitchen.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const OUT = path.resolve(ROOT, process.env.OUT_DIR || 'site');
 const CACHE_FILE = path.join(ROOT, '.cache', 'articles.json');
 const config = JSON.parse(await fs.readFile(path.join(ROOT, 'sources.json'), 'utf8'));
 const S = config.settings;
-const SECTIONS = ['World', 'UK', 'Scotland', 'Denmark', 'Science', 'Technology', 'Business', 'Culture', 'Longreads', 'Comics'];
+const SECTIONS = ['World', 'UK', 'Scotland', 'Denmark', 'Science', 'Technology', 'Business', 'Culture', 'Longreads', 'Comics', 'Kitchen'];
 
 const fixtures = process.env.FIXTURES
   ? JSON.parse(await fs.readFile(process.env.FIXTURES, 'utf8')) : null;
@@ -404,10 +405,11 @@ async function main() {
   const status = [];
   let all = [];
   for (const src of config.sources) {
-    const { items, errors } = src.type === 'guardian' ? await fromGuardian(src) : src.type === 'xkcd' ? await fromXkcd(src) : src.type === 'punch' ? await fromPunch(src) : await fromRss(src);
+    const { items, errors } = src.type === 'guardian' ? await fromGuardian(src) : src.type === 'xkcd' ? await fromXkcd(src) : src.type === 'punch' ? await fromPunch(src)
+      : src.type === 'beeton' ? { items: await beetonItems({ count: src.count, plain, trimSummary }).catch(() => []), errors: [] } : await fromRss(src);
     // A source asked to extract falls back to summary when no passphrase is configured.
     const mode = src.text === 'extract' && !cryp ? 'summary' : src.text;
-    items.forEach(it => { it.mode = it.kind === 'comic' ? 'full' : mode; });
+    items.forEach(it => { it.mode = it.kind ? 'full' : mode; });
     status.push({ id: src.id, name: src.name, licence: src.licence || null, count: items.length, mode, errors });
     all.push(...items);
     console.log(`${src.name.padEnd(20)} ${String(items.length).padStart(3)} items  ${mode}${errors.length ? '  ! ' + errors.join('; ') : ''}`);
@@ -418,10 +420,10 @@ async function main() {
   all = all.filter(it => {
     if (seen.has(it.url)) return false; seen.add(it.url);
     const t = Date.parse(it.published);
-    return it.kind === 'comic' || !Number.isFinite(t) || t >= (it.long ? Date.now() - S.longreadMaxAgeDays * 864e5 : cutoff);
+    return !!it.kind || !Number.isFinite(t) || t >= (it.long ? Date.now() - S.longreadMaxAgeDays * 864e5 : cutoff);
   });
 
-  const clusters = [...cluster(all.filter(it => it.kind !== 'comic'), order), ...all.filter(it => it.kind === 'comic').map(it => [it])];
+  const clusters = [...cluster(all.filter(it => !it.kind), order), ...all.filter(it => it.kind).map(it => [it])];
 
   // Bodies: full-text sources clean the supplied HTML; extract sources fetch the page
   // (only the lead item of each cluster, and cached across runs).
@@ -430,7 +432,7 @@ async function main() {
   await pool(leads, 4, async it => {
     const src = byId[it.source];
     try {
-      if (it.kind === 'comic') { /* body already built */ }
+      if (it.kind) { /* comics and recipes arrive with their body already built */ }
       else if (it.mode === 'full') {
         it.body = cleanBody(it.fullHtml, it.url, src.images);
       } else if (it.mode === 'extract') {
@@ -459,9 +461,9 @@ async function main() {
       source: it.source, sourceName: byId[it.source].name, section: it.section, byline: it.byline || '',
       published: it.published, url: it.url, image: it.image || c.find(x => x.image)?.image || null,
       lang: it.lang, outlets, raw,
-      readingMinutes: it.kind === 'comic' ? 1 : words ? Math.max(1, Math.round(words / 230)) : 0,
+      readingMinutes: it.kind === 'comic' ? 1 : it.kind === 'recipe' ? it.minutes : words ? Math.max(1, Math.round(words / 230)) : 0,
       hasBody: !!it.body, encrypted: !!(it.body && it.mode === 'extract'),
-      long: it.kind !== 'comic' && !!(it.body && (c.some(x => x.long) || words / 230 >= S.longreadMinutes)),
+      long: !it.kind && !!(it.body && (c.some(x => x.long) || words / 230 >= S.longreadMinutes)),
       kind: it.kind || undefined,
       keywords: keywords(it.title, it.standfirst),
       alsoIn: c.slice(1).map(x => ({ source: x.source, name: byId[x.source].name, url: x.url, title: x.title })),

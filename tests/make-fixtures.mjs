@@ -70,6 +70,7 @@ for (const src of cfg.sources) {
     map.__guardian = f;
     continue;
   }
+  if (src.type === 'beeton') continue;
   if (src.type === 'xkcd') {
     const latest = 3100;
     for (let k = 0; k < 3; k++) {

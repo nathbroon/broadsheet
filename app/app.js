@@ -225,7 +225,7 @@ function ago(iso) {
 const inSection = (a, s) => s === 'Longreads' ? !!a.long : a.section === s;
 const SEC_KEY = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const VICTORIAN = { World: 'Foreign Intelligence', UK: 'Home News', Denmark: 'Danish Affairs', Science: 'Science & Discovery',
-  Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters', Longreads: 'The Long Read', Scotland: 'Scottish Affairs', Comics: 'Cartoons & Comic Cuts' };
+  Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters', Longreads: 'The Long Read', Scotland: 'Scottish Affairs', Comics: 'Cartoons & Comic Cuts', Kitchen: 'Household Management' };
 const darkNow = () => state.prefs.theme === 'dark' || (state.prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 const ORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const dayOfYear = d => Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
@@ -254,19 +254,20 @@ function ranked() {
 function plan({ top: nTop = 4, broaden: nB = 4, perSection = 4 } = {}) {
   const r = ranked(); const used = new Set();
   const take = (list, n) => { const out = []; for (const x of list) { if (out.length >= n) break; if (!used.has(x.a.id)) { used.add(x.a.id); out.push(x.a); } } return out; };
-  const news = r.arts.filter(x => x.a.kind !== 'comic');
+  const news = r.arts.filter(x => !x.a.kind); // comics and recipes never lead the paper
   const unread = news.filter(x => !r.read.has(x.a.id));
   const lead = take(unread, 1)[0] || take(news, 1)[0];
   const brief = unread.filter(x => x.a !== lead).slice(0, 5).map(x => x.a);
   const comics = r.arts.filter(x => x.a.kind === 'comic');
   const comic = take(comics.filter(x => x.a.source === 'punch'), 1)[0] || take(comics, 1)[0] || null;
+  const recipe = take(r.arts.filter(x => x.a.kind === 'recipe'), 1)[0] || null;
   const top = take(news, nTop);
   const broaden = take([...news].filter(x => x.aff <= 0.05).sort((x, y) => y.a.importance - x.a.importance), nB);
   const picked = {};
   for (const s of [...state.edition.sections].sort((x, y) => (y === 'Longreads') - (x === 'Longreads')))
     picked[s] = take(r.arts.filter(x => inSection(x.a, s)), s === 'Longreads' ? Math.max(3, perSection) : perSection);
   const sections = state.edition.sections.map(s => ({ s, items: picked[s] })).filter(x => x.items.length);
-  return { ...r, brief, lead, top, broaden, sections, comic };
+  return { ...r, brief, lead, top, broaden, sections, comic, recipe };
 }
 
 // ---------------------------------------------------------------- weather glue
@@ -285,7 +286,7 @@ const refreshBtn = (text, cls = 'refresh') => `<button class="${cls}" data-refre
 
 
 // Teletext page numbers: stories 101–189 in front-page order; sections on fixed pages.
-const TT_SECTIONS = { World: 210, UK: 220, Scotland: 225, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270, Longreads: 280, Comics: 290 };
+const TT_SECTIONS = { World: 210, UK: 220, Scotland: 225, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270, Longreads: 280, Comics: 290, Kitchen: 300 };
 function ttAssign(list) {
   state.tt ||= { byId: {}, byNum: {}, next: 101 };
   for (const a of list) {
@@ -369,7 +370,8 @@ const LOOKS = {
           <div class="lead-col">${L.card(p.lead, { size: 'lead', read })}</div>
           <aside class="summary" aria-labelledby="sumHead"><h2 id="sumHead">Summary of the News</h2>
             <ol>${p.brief.map(a => `<li><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a> <span>${esc(a.sourceName)}</span></li>`).join('')}</ol>
-            ${p.comic ? `<div class="cartoon-box"><h2 class="section-head">Today’s Cartoon</h2>${comicCard(p.comic, read, true)}</div>` : ''}</aside>
+            ${p.comic ? `<div class="cartoon-box"><h2 class="section-head">Today’s Cartoon</h2>${comicCard(p.comic, read, true)}</div>` : ''}
+            ${p.recipe ? `<div class="receipt-box"><h2 class="section-head">Receipt of the Day</h2>${L.card(p.recipe, { read })}</div>` : ''}</aside>
         </div>
         <div class="columns">
           <section class="col-section">${p.top.map(a => L.card(a, { read })).join('')}</section>

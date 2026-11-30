@@ -20,6 +20,17 @@ A personal newspaper: reputable, free-to-read sources laid out like a front page
 - Front-page weather from [Open-Meteo](https://open-meteo.com) (no key needed). It defaults to Aarhus, and you can pick a town or use your location in Settings.
 - Articles have a reading-progress bar, quick text-size buttons, the story's lead picture, and an "Up next" suggestion. Tap the update time in the header to check for a newer edition.
 
+## Kitchen
+
+The Kitchen section serves three recipes a day from **Mrs Beeton's _Book of Household Management_ (1861)**, public domain via Project Gutenberg, chosen from the ones in season this month. Each recipe gives:
+
+- Ingredients with modern measures alongside the originals (grams/kilograms, millilitres/litres; spoons unchanged)
+- Old oven descriptions translated to °C and gas marks
+- The method as a numbered cookstrip of illustrated steps
+- Her original wording and her natural-history notes
+
+The collection is built once by `tools/parse_beeton.py` into `pipeline/data/beeton.json` (about 990 recipes).
+
 ## Comics
 
 The Comics section carries the latest **xkcd** strips with their hover text, licensed CC BY-NC 2.5 by Randall Munroe and reprinted non-commercially with credit. It also carries a **Punch cartoon of the day** from Wikimedia Commons, either public domain or CC BY (the Wellcome Collection scans), with a different year from 1845–1914 each day. Only openly licensed comics are included, because the site is public.

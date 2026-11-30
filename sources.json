@@ -303,6 +303,14 @@
       "count": 2,
       "licence": "Public domain / CC BY via Wikimedia Commons",
       "text": "full"
+    },
+    {
+      "id": "beeton",
+      "name": "Mrs Beeton",
+      "type": "beeton",
+      "text": "full",
+      "count": 3,
+      "licence": "Public domain (1861) via Project Gutenberg"
     }
   ]
 }

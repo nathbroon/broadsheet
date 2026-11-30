@@ -248,3 +248,29 @@ body.reading .colophon { display: none; }
 body[data-page="front"] .columns .comic-img { max-height: 200px; width: auto; max-width: 100%; margin: 0 auto; }
 body[data-page="front"] .columns .comic-card { text-align: center; }
 .comic-link { position: relative; z-index: 1; display: block; }
+
+/* Mrs Beeton's kitchen */
+.recipe h3 { margin: 1.4em 0 .5em; }
+.recipe-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; color: var(--muted); text-indent: 0 !important; margin: 0 0 .6em; }
+.recipe-facts b { color: var(--ink); font-weight: 600; }
+.recipe > p:first-of-type::first-letter { float: none !important; font-size: inherit !important; padding: 0 !important; line-height: inherit !important; font-family: inherit !important; color: inherit !important; }
+.ingredients { margin: 0; padding-left: 1.2em; columns: 2 16em; column-gap: 2em; }
+.ingredients li { break-inside: avoid; margin-bottom: .35em; text-align: left; }
+.metric { color: var(--accent); white-space: nowrap; font-size: .92em; }
+.cookstrip { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.cookstrip li { counter-increment: step; position: relative; border: 1.5px solid var(--ink); padding: 34px 12px 12px; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.cookstrip li::before { content: counter(step); position: absolute; top: -1.5px; left: -1.5px; background: var(--ink); color: var(--bg, var(--paper)); font-weight: 700; min-width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
+.cookstrip li svg { position: absolute; top: 4px; right: 8px; color: var(--accent); }
+.cookstrip li p { margin: 0 !important; text-indent: 0 !important; font-size: .95rem; line-height: 1.45; }
+.beeton-original { margin: 1.2em 0; }
+.beeton-original summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.beeton-original p { font-style: italic; }
+.beeton-note { margin: 1.4em 0 .6em; padding: 12px 16px; border-left: 3px solid var(--accent); background: var(--card, transparent); }
+.beeton-note h4 { margin: 0 0 4px; font-size: .9rem; letter-spacing: .04em; }
+.beeton-note p { margin: 0; text-indent: 0 !important; font-size: .95rem; }
+.receipt-box { margin-top: 14px; }
+.cookstrip li { background: rgba(255,255,255,.18); }
+.cookstrip li::before { font-family: var(--fell-sc); background: var(--ink); color: var(--paper); }
+.beeton-note { border-left: 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); padding: 8px 0; }
+.beeton-note h4 { font-family: var(--fell-sc); font-weight: 400; text-align: center; }
+.recipe h3 { font-family: var(--fell-sc); font-weight: 400; text-align: center; letter-spacing: .06em; }
