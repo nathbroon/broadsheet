@@ -60,7 +60,7 @@ A Longreads section in every format gathers the long pieces: the Guardian's Long
 
 ## Fetch latest news
 
-Editions build about every 30 minutes, but GitHub can delay scheduled runs. To build one on demand from the app, create a **fine-grained personal access token** (github.com → Settings → Developer settings → Fine-grained tokens) with **Repository access: only `nathbroon/broadsheet`** and **Permissions → Actions: Read and write**. Paste it into Settings → **Fetch latest news**. Tapping the update time at the top then starts a build, shows its progress and loads the new edition, about two minutes later. The token is stored only on that device and is only ever sent to `api.github.com`.
+Editions build about every 30 minutes: each run waits 25 minutes and then starts the next, because GitHub’s own scheduler often skips runs on quiet repositories (a three-hourly schedule restarts the chain if it ever breaks). To build one on demand from the app, create a **fine-grained personal access token** (github.com → Settings → Developer settings → Fine-grained tokens) with **Repository access: only `nathbroon/broadsheet`** and **Permissions → Actions: Read and write**. Paste it into Settings → **Fetch latest news**. Tapping the update time at the top then starts a build, shows its progress and loads the new edition, about two minutes later. The token is stored only on that device and is only ever sent to `api.github.com`.
 
 ## Reading offline
 
