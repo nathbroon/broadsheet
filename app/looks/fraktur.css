@@ -1,0 +1,29 @@
+/* German daily: Fraktur masthead, text-led front page, ruled columns. */
+:root { --card: #FFFFFF; --chip: rgba(0,0,0,.05); --warn: #B3261E; --bg: #F6F4EF; --ink: #161616; --soft: #2E2E2E; --muted: #666; --line: #C9C5BC; --accent: #161616; --kick: #5A5A5A; --dock: #161616; --dock-ink: #F6F4EF; --head: "Old Standard", "Times New Roman", serif; --mast: "Unifraktur", serif; --gap: 20px; --colw: 190px; color-scheme: light;  }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] { --card: #1B1C1F; --chip: rgba(255,255,255,.08); --warn: #F2A49B; --bg: #141414; --ink: #E9E6DF; --soft: #CBC8C1; --muted: #999; --line: #38383A; --accent: #E9E6DF; --kick: #AAA59B; --dock: #E9E6DF; --dock-ink: #141414; color-scheme: dark; } }
+:root[data-theme="dark"] { --card: #1B1C1F; --chip: rgba(255,255,255,.08); --warn: #F2A49B; --bg: #141414; --ink: #E9E6DF; --soft: #CBC8C1; --muted: #999; --line: #38383A; --accent: #E9E6DF; --kick: #AAA59B; --dock: #E9E6DF; --dock-ink: #141414; color-scheme: dark; }
+
+.wp-title { font-size: clamp(2.3rem, 10vw, 4.8rem); }
+.wp-ear { font-family: var(--head); font-size: .78rem; } .wp-ear b { font-weight: 400; }
+.wp-motto { font-family: var(--head); font-size: .8rem; }
+.wp-dateline { font-family: var(--head); font-size: .8rem; border-top: 1px solid var(--ink); border-bottom: 3px double var(--ink); }
+.wp-nav a { font-family: var(--head); font-weight: 400; font-size: .92rem; color: var(--ink); }
+.wp-nav a[aria-current] { box-shadow: inset 0 -2px 0 var(--ink); }
+.wp-card .kicker { font-family: var(--sans); font-weight: 600; font-size: .62rem; letter-spacing: .18em; color: var(--kick); }
+.wp-card .headline { font-weight: 700; line-height: 1.15; }
+.wp-lead .headline { font-weight: 700; font-size: clamp(1.7rem, 4.6vw, 2.5rem); text-align: center; }
+.wp-lead .kicker, .wp-lead .meta { justify-content: center; text-align: center; }
+.wp-lead .standfirst { text-align: justify; hyphens: auto; }
+.wp-card .standfirst { font-family: var(--head); font-size: .92rem; line-height: 1.5; color: var(--ink); text-align: justify; hyphens: auto; }
+.wp-sh { font-family: var(--head); font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 1.15rem; text-align: center; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); padding: 4px 0; }
+.wp-sh a::after { content: ""; }
+.wp-leader { padding: 10px 12px; border: 1px solid var(--ink); }
+.wp-leader .wp-card .headline { font-size: 1.2rem; }
+.wp-brief li a { font-family: var(--head); font-weight: 700; }
+.wp-wx-t, .wp-wx-x b { font-family: var(--head); font-weight: 400; }
+.wp-wx-ico { color: var(--ink); }
+.misc-band { border-top: 3px double var(--ink); }
+.misc-band-h { font-family: var(--mast); font-weight: 400; text-align: center; font-size: 2rem; }
+.misc-h { font-family: var(--head); text-transform: none; letter-spacing: 0; font-size: 1rem; color: var(--ink); text-align: center; border-top: 1px solid var(--ink); }
+.misc-picture img, .misc-featured img { filter: grayscale(1); }
+.story-body { font-family: var(--head); font-size: 1.12rem; }

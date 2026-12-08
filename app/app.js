@@ -443,6 +443,138 @@ function miscPage() {
   return `<div class="${look === 'wire' ? 'paper ' : ''}misc-page" data-sec="miscellany">${head}<div class="misc-grid misc-full">${miscBoxes(MISC_FULL, true)}</div>${miscCredits()}</div>`;
 }
 
+
+// ---------------------------------------------------------------- world newspaper formats
+// Six formats modelled on newspaper traditions rather than on any one title, so each keeps The Broadsheet's own name.
+// They share one structure (masthead with ears, puffs, a lead zone, ruled sections) and differ in type, colour and grid.
+function paperLook(o) {
+  const lab = s => o.labels?.[s] || s;
+  const imgFor = size => (o.images || ['lead']).includes(size);
+  return {
+    name: o.name, blurb: o.blurb, css: ['looks/modern.css', 'looks/papers.css', `looks/${o.id}.css`],
+    back: o.back || '← Front page', dock: o.dock || ['Front page', 'Sections', 'You'],
+    label: lab, empty: o.empty || 'No stories in this edition yet.',
+    header(e) {
+      const now = new Date(), gen = new Date(e.generated), r = routeNow();
+      const date = now.toLocaleDateString(o.locale || 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const n = visible().filter(a => a.hasBody).length;
+      const ears = o.ears ? o.ears(now, n, e) : [`No. ${dayOfYear(now) + 365 * (now.getFullYear() - 2026)}`, `${n} stories · free`];
+      return `<header class="wp-head">
+        <div class="wp-mast"><div class="wp-ear wp-ear-l">${ears[0]}</div>
+          <h1 class="wp-title"><a href="#/">${o.title || 'The Broadsheet'}</a></h1>
+          <div class="wp-ear wp-ear-r">${ears[1]}</div></div>
+        ${o.motto ? `<p class="wp-motto">${o.motto}</p>` : ''}
+        <div class="wp-dateline"><span class="wp-date">${esc(date)}</span>${refreshBtn(`${o.updated || 'Updated'} ${fmtTime(gen)} ↻`, 'wp-upd')}
+          <button class="wp-theme" data-theme-toggle aria-label="Switch between day and night">${themeIcon()}</button></div>
+        <nav class="wp-nav" aria-label="Sections">${[['#/', o.frontLabel || 'Front page'], ...e.sections.map(s => [`#/s/${s}`, lab(s)])]
+          .map(([h, t]) => `<a href="${h}" ${r === h ? 'aria-current="page"' : ''}>${esc(t)}</a>`).join('')}</nav>
+      </header>`;
+    },
+    colophon: live => `<p>${o.colophonLead || 'Compiled from'} ${live}. Every article links to its original; the text belongs to its publisher.</p><p>The Broadsheet · ${esc(o.name)} format · Nathan Brown, Croftware</p>`,
+    weather: wx => `<div class="wp-wx"><span class="wp-wx-ico">${wxIcon(wx.kind, 30)}</span><span class="wp-wx-t">${wx.temp}°</span>
+      <span class="wp-wx-x"><b>${esc(o.weatherTitle || 'Weather')} · ${esc(wx.name)}</b> ${esc(wx.text)}, high ${wx.hi}°, low ${wx.lo}°. ${esc(wx.outlook)}.</span></div>`,
+    card(a, { size = 'normal', broaden = false, read } = {}) {
+      if (a.kind === 'comic') return comicCard(a, read, size === 'small');
+      const img = a.image && imgFor(size) ? `<img class="wp-img" src="${esc(a.image)}" alt="" loading="lazy">` : '';
+      const meta = [a.tone && a.byline ? '' : a.sourceName, a.readingMinutes ? `${a.readingMinutes} min` : '', ago(a.published), a.outlets > 1 ? `${a.outlets} outlets` : ''].filter(Boolean).join(' · ');
+      const kick = (o.kicker ? o.kicker(a, size) : esc(secTag(a)))
+        + (broaden ? ` <b class="wp-new">${esc(o.newLabel || 'Beyond your usual')}</b>` : '');
+      return `<article class="item wp-card wp-${size}${img ? ' has-img' : ''}${read?.has(a.id) ? ' is-read' : ''}" data-id="${a.id}" data-sec="${SEC_KEY(a.section)}">${img}
+        <div class="wp-body"><div class="kicker">${kick}</div>
+        <h3 class="headline"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a></h3>
+        ${a.standfirst && size !== 'small' && !(o.noDeck || []).includes(size) ? `<p class="standfirst" lang="${a.lang}">${esc(a.standfirst)}</p>` : ''}
+        <div class="meta"><span>${esc(meta)}</span>${actions(a, broaden)}</div></div></article>`;
+    },
+    telegraph(list, n = 10) {
+      if (!list.length) return '';
+      return `<section class="telegraph wp-wires" aria-label="Headlines elsewhere"><h2 class="wp-sh">${esc(o.wiresTitle || 'Elsewhere')}</h2>
+        <p class="tg-note">Headline and summary only; each opens on the outlet’s own site.</p>
+        <ul>${list.slice(0, n).map(a => `<li>${linkOut(a)} <span>${esc(a.sourceName)}, ${ago(a.published)}</span></li>`).join('')}</ul></section>`;
+    },
+    front() {
+      const p = plan({ top: o.top || 5, broaden: 4, perSection: o.perSection || 4 }); const L = this; const read = p.read;
+      if (!p.lead) return `<p class="empty">${L.empty}</p>`;
+      const longread = p.sections.find(x => x.s === 'Longreads')?.items[0];
+      const leader = o.leader && visible().find(a => a.tone === 'leader');
+      const puff = (a, k) => a ? `<a class="wp-puff" href="#/a/${a.id}" data-sec="${SEC_KEY(a.section)}">${a.kind === 'comic' && a.image ? `<img src="${esc(a.image)}" alt="" loading="lazy">` : ''}
+        <span class="wp-puff-k">${esc(k)}</span><span class="wp-puff-t">${esc(a.title)}</span></a>` : '';
+      const puffs = o.puffs ? `<nav class="wp-puffs" aria-label="Also today">${puff(longread, lab('Longreads'))}${puff(p.recipe, lab('Kitchen'))}${puff(p.comic, lab('Comics'))}</nav>` : '';
+      const [second, rest] = [p.top.slice(0, o.second ?? 2), p.top.slice(o.second ?? 2)];
+      return `${puffs}
+        <section class="wp-top">
+          <div class="wp-lead-zone">${L.card(p.lead, { size: 'lead', read })}</div>
+          ${second.length ? `<div class="wp-second-zone">${second.map(a => L.card(a, { size: 'second', read })).join('')}</div>` : ''}
+          <aside class="wp-rail">${wxSlot()}
+            ${leader ? `<div class="wp-leader"><h2 class="wp-sh">${esc(o.leaderTitle || 'The leader')}</h2>${L.card(leader, { size: 'normal', read })}</div>` : ''}
+            <div class="wp-brief"><h2 class="wp-sh">${esc(o.briefTitle || 'In brief')}</h2>
+            <ol>${p.brief.map(a => `<li data-sec="${SEC_KEY(a.section)}"><a href="#/a/${a.id}" lang="${a.lang}">${esc(a.title)}</a> <span>${esc(a.sourceName)}</span></li>`).join('')}</ol></div></aside>
+        </section>
+        ${rest.length ? `<section class="wp-row">${rest.map(a => L.card(a, { size: 'normal', read })).join('')}</section>` : ''}
+        ${p.broaden.length ? `<section class="wp-sec wp-broaden"><h2 class="wp-sh">${esc(isNew() ? (o.alsoTitle || 'Also important today') : (o.broadenTitle || 'Beyond your usual reading'))}</h2>
+          <div class="wp-grid">${p.broaden.map(a => L.card(a, { size: 'small', broaden: true, read })).join('')}</div></section>` : ''}
+        ${p.sections.map(({ s, items }) => `<section class="wp-sec" data-sec="${SEC_KEY(s)}"><h2 class="wp-sh"><a href="#/s/${s}">${esc(lab(s))}</a></h2>
+          <div class="wp-grid">${items.map((a, k) => L.card(a, { size: k === 0 ? 'feature' : 'small', read })).join('')}</div></section>`).join('')}
+        ${miscBand()}${L.telegraph(p.wires)}`;
+    },
+    section(name) {
+      const { read, arts, wires } = ranked(); const L = this;
+      const list = arts.filter(x => inSection(x.a, name)); const sw = wires.filter(a => inSection(a, name));
+      return `<h2 class="page-head wp-page-head">${esc(lab(name))}</h2>
+        ${list.length ? `<section class="wp-top wp-top-solo"><div class="wp-lead-zone">${L.card(list[0].a, { size: 'lead', read })}</div></section>
+          <div class="wp-grid wp-grid-page">${list.slice(1).map(x => L.card(x.a, { size: 'normal', read })).join('')}</div>` : ''}
+        ${L.telegraph(sw, 20)}${!list.length && !sw.length ? '<p class="empty">Nothing in this section in the current edition.</p>' : ''}`;
+    },
+    index(counts) {
+      return `<h2 class="page-head wp-page-head">${esc(o.indexTitle || 'Sections')}</h2><ol class="wp-index">${state.edition.sections.map(s =>
+        `<li data-sec="${SEC_KEY(s)}"><a href="#/s/${s}"><span>${esc(lab(s))}</span><span class="wp-count">${counts[s] || 0}</span></a></li>`).join('')}</ol>`;
+    },
+  };
+}
+const upper = s => esc(String(s).toUpperCase());
+const WORLD = {
+  british: paperLook({
+    id: 'british', name: 'British broadsheet', puffs: true, images: ['lead', 'second', 'feature'], noDeck: ['second'],
+    blurb: 'A London quality broadsheet: puffs above a centred serif masthead with ears, a picture-led front page, small-caps section heads and fine column rules.',
+    ears: (now, n) => [`<b>${now.toLocaleDateString('en-GB', { weekday: 'long' })}</b><span>No. ${dayOfYear(now) + 365 * (now.getFullYear() - 2026)}</span>`, `<b>Free</b><span>${n} stories today</span>`],
+    briefTitle: 'News in brief', wiresTitle: 'Elsewhere in the papers', updated: 'Latest edition', indexTitle: 'Inside today',
+    labels: { UK: 'Home news', World: 'World news', Opinion: 'Leaders & comment', Culture: 'Arts', Longreads: 'The long read', Kitchen: 'Cookery', Comics: 'Cartoons', Miscellany: 'Miscellany' },
+  }),
+  berliner: paperLook({
+    id: 'berliner', name: 'Berliner', puffs: true, images: ['lead', 'second', 'feature'], second: 2,
+    blurb: 'The mid-size European format: a bold left-aligned masthead, a colour for every section, picture-led stories on a crisp modern grid.',
+    ears: (now, n) => ['', `${n} stories`], briefTitle: 'The briefing', wiresTitle: 'Also reported', updated: 'Updated', indexTitle: 'Sections',
+    kicker: a => `<span class="wp-kdot"></span>${esc(secTag(a))}`,
+  }),
+  nordic: paperLook({
+    id: 'nordic', name: 'Nordic daily', locale: 'da-DK', images: ['lead', 'second', 'feature', 'normal'], top: 5, second: 2,
+    blurb: 'A Scandinavian daily: a red masthead bar, heavy sans-serif headlines, big pictures and plain, uncluttered columns. The date is in Danish.',
+    title: 'Broadsheet', ears: (now, n) => [`Uge ${isoWeek(now)}`, `${n} artikler`], frontLabel: 'Forside', back: '← Forside', dock: ['Forside', 'Sektioner', 'Dig'],
+    briefTitle: 'Kort nyt · In brief', wiresTitle: 'Andre medier · Elsewhere', updated: 'Opdateret', weatherTitle: 'Vejret', indexTitle: 'Sektioner',
+    kicker: (a, size) => size === 'lead' ? `<span class="wp-flag">${esc(secTag(a))}</span>` : esc(secTag(a)),
+  }),
+  fraktur: paperLook({
+    id: 'fraktur', name: 'German daily', locale: 'de-DE', images: [], leader: true, top: 4, second: 2, perSection: 5,
+    blurb: 'A German quality daily of the old school: Fraktur masthead, a text-led front page without pictures, the leader in the first column and ruled columns. The date is in German.',
+    title: 'The Broadsheet', motto: 'Zeitung für Deutschland, Dänemark und die Welt', ears: (now, n) => [`Nr. ${dayOfYear(now)}`, `${n} Beiträge`],
+    leaderTitle: 'Leitartikel · The leader', briefTitle: 'Kurz gemeldet · In brief', wiresTitle: 'Agenturmeldungen · Wires', updated: 'Stand', weatherTitle: 'Wetter',
+    labels: { Culture: 'Feuilleton', Opinion: 'Meinung · Opinion', Business: 'Wirtschaft · Business', Miscellany: 'Vermischtes · Miscellany' }, indexTitle: 'Inhalt · Contents',
+  }),
+  redtop: paperLook({
+    id: 'redtop', name: 'Red-top tabloid', puffs: true, images: ['lead', 'second', 'feature', 'normal'], second: 2, noDeck: ['second', 'normal', 'feature'],
+    blurb: 'A British tabloid: a red masthead block, a giant splash headline over the picture, reversed banners, puffs above and punchy short reads.',
+    title: 'Broadsheet', ears: (now, n) => [`<b>${now.toLocaleDateString('en-GB', { weekday: 'long' }).toUpperCase()}</b>FREE`, `<b>${n}</b>STORIES`],
+    frontLabel: 'News', briefTitle: 'In 60 seconds', wiresTitle: 'From the wires', updated: 'Updated', newLabel: 'NEW TO YOU', indexTitle: 'What’s inside',
+    kicker: (a, size) => size === 'lead' ? `<span class="wp-flash">${a.outlets > 2 ? 'Big story' : 'Top story'}</span>` : upper(secTag(a)),
+    labels: { Culture: 'Showbiz & arts', Opinion: 'Comment', Longreads: 'Big read', Kitchen: 'Food', Comics: 'Funnies' },
+  }),
+  compact: paperLook({
+    id: 'compact', name: 'Compact', puffs: true, images: ['lead', 'feature'], second: 3, noDeck: [],
+    blurb: 'A compact quality daily: one strong picture-led cover story, elegant serif headlines with italic decks, puffs and a tidy two-column inside.',
+    ears: (now, n) => [now.toLocaleDateString('en-GB', { weekday: 'long' }), `${n} stories`], briefTitle: 'Today in brief', wiresTitle: 'Also reported', indexTitle: 'Inside',
+    labels: { Longreads: 'The long read', Opinion: 'Comment' },
+  }),
+};
+
 // ---------------------------------------------------------------- formats
 const LOOKS = {
   victorian: {
@@ -898,6 +1030,7 @@ const LOOKS = {
     index(counts) { return LOOKS.briefing.index.call(this, counts).replace('>Sections<', '>Contents<'); },
   },
 
+  ...WORLD,
 };
 const L = () => LOOKS[state.prefs.look] || LOOKS.victorian;
 
@@ -1061,8 +1194,9 @@ function settingsPage() {
   main.innerHTML = `<div class="settings">
     <h2 class="page-head">Settings</h2>
     <section><h3>Format</h3>
-      <div class="formats" role="radiogroup" aria-label="Format">${Object.entries(LOOKS).map(([k, v]) => `<button class="format${k === (p.look in LOOKS ? p.look : 'victorian') ? ' on' : ''}" role="radio" aria-checked="${k === p.look}" data-look="${k}">
-        <span class="format-name">${v.name}</span><span class="format-blurb">${v.blurb}</span></button>`).join('')}</div>
+      ${[['Through the eras', Object.keys(LOOKS).filter(k => !(k in WORLD))], ['Around the world', Object.keys(WORLD)]].map(([title, keys]) => `<h4 class="formats-h">${title}</h4>
+      <div class="formats" role="radiogroup" aria-label="${title}">${keys.map(k => [k, LOOKS[k]]).map(([k, v]) => `<button class="format${k === (p.look in LOOKS ? p.look : 'victorian') ? ' on' : ''}" role="radio" aria-checked="${k === p.look}" data-look="${k}">
+        <span class="format-name">${v.name}</span><span class="format-blurb">${v.blurb}</span></button>`).join('')}</div>`).join('')}
     </section>
     <section><h3>Fetch latest news</h3>
       <p class="hint">New editions are built about every 30 minutes. With a GitHub token, tapping the update time at the top asks GitHub to build one straight away (about two minutes). The token stays on this device and is only sent to GitHub.</p>

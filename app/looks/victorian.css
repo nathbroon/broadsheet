@@ -340,3 +340,5 @@ body[data-page="front"] .columns .comic-card { text-align: center; }
 .misc-featured h4 { font-family: var(--fell); font-weight: 400; font-size: 1.2rem; }
 .misc-obits a { font-family: var(--fell-sc); font-weight: 400; }
 .misc-deaths b { font-family: var(--fell-sc); font-weight: 400; }
+
+.formats-h { margin: 14px 0 6px; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }

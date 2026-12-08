@@ -1,0 +1,21 @@
+/* British broadsheet: puffs, a centred serif masthead with ears, small-caps section heads, fine rules. */
+:root { --card: #FFFFFF; --chip: rgba(0,0,0,.05); --warn: #B3261E; --bg: #FBFAF6; --ink: #121212; --soft: #33332F; --muted: #67645C; --line: #DAD5CA; --accent: #1D3A63; --kick: #1D3A63; --dock: #121212; --dock-ink: #FBFAF6; --head: "Newsreader", Georgia, serif; --mast: "Old Standard", "Times New Roman", serif; color-scheme: light;  }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] { --card: #1B1C1F; --chip: rgba(255,255,255,.08); --warn: #F2A49B; --bg: #131416; --ink: #ECEAE4; --soft: #CFCCC4; --muted: #9E9A91; --line: #2E3034; --accent: #A9C0E4; --kick: #A9C0E4; --dock: #ECEAE4; --dock-ink: #131416; color-scheme: dark; } }
+:root[data-theme="dark"] { --card: #1B1C1F; --chip: rgba(255,255,255,.08); --warn: #F2A49B; --bg: #131416; --ink: #ECEAE4; --soft: #CFCCC4; --muted: #9E9A91; --line: #2E3034; --accent: #A9C0E4; --kick: #A9C0E4; --dock: #ECEAE4; --dock-ink: #131416; color-scheme: dark; }
+
+.wp-title { font-weight: 700; letter-spacing: -.01em; }
+.wp-ear { padding: 6px 10px; border: 1px solid var(--line); max-width: 170px; }
+.wp-ear-r { justify-self: end; } .wp-ear-l { justify-self: start; }
+.wp-dateline { border-top: 3px double var(--ink); font-family: var(--head); }
+.wp-nav a { font-family: var(--head); font-variant: small-caps; font-size: 1rem; letter-spacing: .02em; font-weight: 600; text-transform: lowercase; }
+.wp-sh { font-family: var(--head); font-variant: small-caps; text-transform: lowercase; letter-spacing: .05em; font-size: 1.1rem; font-weight: 700; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--ink); padding: 4px 0 3px; }
+.wp-card .kicker { font-family: var(--head); font-variant: small-caps; text-transform: lowercase; letter-spacing: .04em; font-size: .9rem; font-weight: 700; }
+.wp-card .headline { font-weight: 700; }
+.wp-lead .headline { font-weight: 600; letter-spacing: -.015em; }
+.wp-card .standfirst, .wp-brief li { font-family: var(--head); }
+.wp-card .standfirst { font-size: .95rem; }
+.wp-puff-k { font-family: var(--head); font-variant: small-caps; text-transform: lowercase; letter-spacing: .04em; font-size: .85rem; }
+.wp-puffs { border-bottom: 0; }
+.misc-band-h { font-variant: small-caps; text-transform: lowercase; text-align: center; font-size: 1.6rem; }
+.page-head { font-variant: small-caps; text-transform: lowercase; }
+.story-body { font-family: var(--head); font-size: 1.12rem; }

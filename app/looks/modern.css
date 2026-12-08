@@ -268,3 +268,5 @@ body[data-page="front"] .comic-img, .comic-small .comic-img { max-height: 220px;
 .misc-box { background: var(--card); border-radius: var(--r); padding: 14px 16px 16px; }
 .misc-quotes blockquote, .misc-featured h4 { font-family: var(--head, var(--sans)); }
 .misc-picture img { border-radius: calc(var(--r) * .6); }
+
+.formats-h { margin: 14px 0 6px; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }

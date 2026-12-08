@@ -16,7 +16,9 @@ A personal newspaper: reputable, free-to-read sources laid out like a front page
 
 ## Formats and extras
 
-- Eight formats, chosen in Settings, each with day and night modes: **Victorian**, **Art Deco**, **Teletext** (jump to stories by page number), **Wire printout**, **Sunday magazine**, **Briefing**, **Signal** and **River**.
+- Fourteen formats, chosen in Settings, each with day and night modes.
+  - Through the eras: **Victorian**, **Art Deco**, **Teletext** (jump to stories by page number), **Wire printout**, **Sunday magazine**, **Briefing**, **Signal** and **River**.
+  - Around the world, modelled on newspaper traditions rather than on any one title: **British broadsheet**, **Berliner**, **Nordic daily** (Danish dateline), **German daily** (Fraktur masthead, text-led front page, leader in the first column), **Red-top tabloid** and **Compact**. They share one structure (`paperLook()` in `app.js`, `looks/papers.css`) and each has its own stylesheet.
 - Front-page weather from [Open-Meteo](https://open-meteo.com) (no key needed). It defaults to Aarhus, and you can pick a town or use your location in Settings.
 - Articles have a reading-progress bar, quick text-size buttons, the story's lead picture, and an "Up next" suggestion. Tap the update time in the header to check for a newer edition.
 

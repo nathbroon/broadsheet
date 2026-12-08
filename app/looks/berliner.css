@@ -1,0 +1,41 @@
+/* Berliner: a bold left-aligned masthead, a colour for every section, a crisp modern grid. */
+:root { --card: #FFFFFF; --chip: rgba(0,0,0,.05); --warn: #B3261E; --bg: #FFFFFF; --ink: #121212; --soft: #333; --muted: #6B6B6B; --line: #DCDCDC; --accent: #C70000; --dock: #121212; --dock-ink: #fff; --d-world: #C70000; --d-uk: #C70000; --d-scotland: #0062AD; --d-denmark: #C70000; --d-science: #0077B6; --d-technology: #0077B6; --d-business: #AB0613; --d-culture: #A1845C; --d-opinion: #E05E00; --d-longreads: #7D0068; --d-obituaries: #555; --d-comics: #3F7E00; --d-kitchen: #3F7E00; --d-miscellany: #7D0068; --head: "Newsreader", Georgia, serif; --mast: "Newsreader", Georgia, serif; --head-track: -.012em; color-scheme: light;  }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] { --card: #1B1C1F; --chip: rgba(255,255,255,.08); --warn: #F2A49B; --bg: #111213; --ink: #F1F1F1; --soft: #D0D0D0; --muted: #A2A2A2; --line: #2E2F31; --accent: #FF7B7B; --dock: #F1F1F1; --dock-ink: #111213; --d-world: #FF7B7B; --d-uk: #FF7B7B; --d-scotland: #77B8F0; --d-denmark: #FF7B7B; --d-science: #6CC4F0; --d-technology: #6CC4F0; --d-business: #FF8E96; --d-culture: #D7BE96; --d-opinion: #FFA766; --d-longreads: #E29BD6; --d-obituaries: #BBB; --d-comics: #9BD567; --d-kitchen: #9BD567; --d-miscellany: #E29BD6; color-scheme: dark; } }
+:root[data-theme="dark"] { --card: #1B1C1F; --chip: rgba(255,255,255,.08); --warn: #F2A49B; --bg: #111213; --ink: #F1F1F1; --soft: #D0D0D0; --muted: #A2A2A2; --line: #2E2F31; --accent: #FF7B7B; --dock: #F1F1F1; --dock-ink: #111213; --d-world: #FF7B7B; --d-uk: #FF7B7B; --d-scotland: #77B8F0; --d-denmark: #FF7B7B; --d-science: #6CC4F0; --d-technology: #6CC4F0; --d-business: #FF8E96; --d-culture: #D7BE96; --d-opinion: #FFA766; --d-longreads: #E29BD6; --d-obituaries: #BBB; --d-comics: #9BD567; --d-kitchen: #9BD567; --d-miscellany: #E29BD6; color-scheme: dark; }
+
+[data-sec] { --dot: var(--accent); }
+[data-sec="world"] { --dot: var(--d-world); }
+[data-sec="uk"] { --dot: var(--d-uk); }
+[data-sec="scotland"] { --dot: var(--d-scotland); }
+[data-sec="denmark"] { --dot: var(--d-denmark); }
+[data-sec="science"] { --dot: var(--d-science); }
+[data-sec="technology"] { --dot: var(--d-technology); }
+[data-sec="business"] { --dot: var(--d-business); }
+[data-sec="culture"] { --dot: var(--d-culture); }
+[data-sec="opinion"] { --dot: var(--d-opinion); }
+[data-sec="longreads"] { --dot: var(--d-longreads); }
+[data-sec="obituaries"] { --dot: var(--d-obituaries); }
+[data-sec="comics"] { --dot: var(--d-comics); }
+[data-sec="kitchen"] { --dot: var(--d-kitchen); }
+[data-sec="miscellany"] { --dot: var(--d-miscellany); }
+.wp-mast { grid-template-columns: auto minmax(0, 1fr); padding: 12px 0 8px; }
+.wp-ear-l { display: none; }
+.wp-title { order: -1; text-align: left; font-weight: 800; font-size: clamp(2.4rem, 10vw, 4.8rem); letter-spacing: -.045em; text-transform: lowercase; }
+.wp-dateline { border-top: 0; border-bottom: 0; }
+.wp-nav { border-top: 1px solid var(--line); }
+.wp-nav a { font-family: var(--head); font-weight: 700; font-size: .95rem; }
+.wp-nav a[aria-current] { box-shadow: inset 0 -4px 0 var(--accent); }
+.wp-card .kicker { display: flex; align-items: center; gap: 6px; color: var(--dot); text-transform: none; letter-spacing: 0; font-family: var(--head); font-weight: 800; font-size: .9rem; }
+.wp-kdot { width: 8px; height: 8px; border-radius: 50%; background: var(--dot); flex: none; }
+.wp-card .headline { font-weight: 600; }
+.wp-card { border-top: 1px solid var(--dot); padding-top: 6px; }
+.wp-lead { border-top: 0; padding-top: 0; }
+.wp-lead .headline { font-weight: 500; font-size: clamp(1.9rem, 5.5vw, 3rem); }
+.wp-sh { border-bottom: 0; border-top: 4px solid var(--dot, var(--ink)); padding-top: 6px; font-family: var(--head); text-transform: none; letter-spacing: -.01em; font-size: 1.35rem; color: var(--dot, var(--ink)); }
+.wp-rail .wp-sh, .wp-broaden .wp-sh { --dot: var(--ink); }
+.wp-puff { border-top: 4px solid var(--dot); padding-top: 6px; }
+.wp-puff-k { color: var(--dot); text-transform: none; letter-spacing: 0; font-size: .82rem; font-family: var(--head); }
+.wp-puffs { border-bottom: 0; }
+.misc-band { border-top: 4px solid var(--ink); }
+.misc-h { color: var(--ink); }
+.story-body { font-family: var(--head); font-size: 1.12rem; }
