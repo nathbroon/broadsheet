@@ -389,12 +389,13 @@ function relate(articles) {
     const x = docs[i], y = docs[k], r = sim(x, y);
     if (r.s < 0.2 || (r.names === 0 && r.s < 0.3)) continue;
     rel.get(x.a.id).push([y.a.id, r.s]); rel.get(y.a.id).push([x.a.id, r.s]);
-    if (r.s >= 0.42 && r.t >= 0.3 && !x.a.tone && !y.a.tone) { near.get(x.a.id).push(y.a.id); near.get(y.a.id).push(x.a.id); }
+    // The same event reported twice (not comment, not a long read on the same subject).
+    if ((r.s >= 0.36 || (r.s >= 0.26 && r.names >= 2 && r.t >= 0.15)) && !x.a.tone && !y.a.tone && !x.a.long && !y.a.long) { near.get(x.a.id).push(y.a.id); near.get(y.a.id).push(x.a.id); }
   }
   let nRel = 0, nNear = 0; const samples = [];
   for (const d of docs) {
     const list = rel.get(d.a.id).sort((p, q) => q[1] - p[1]).slice(0, 5);
-    if (list.length) { d.a.related = list.map(([id]) => id); nRel++; if (samples.length < 12 && d.a.importance > 0.3) samples.push(`  ${d.a.title.slice(0, 60)}  →  ${list.slice(0, 2).map(([id, sc]) => `${byIdArt(articles, id).title.slice(0, 50)} (${sc.toFixed(2)})`).join(' | ')}`); }
+    if (list.length) { d.a.related = list.map(([id]) => id); nRel++; if (samples.length < 12 && d.a.importance > 0.3) samples.push(`  ${near.get(d.a.id).length ? '[twin] ' : ''}${d.a.title.slice(0, 60)}  →  ${list.slice(0, 2).map(([id, sc]) => `${byIdArt(articles, id).title.slice(0, 50)} (${sc.toFixed(2)})`).join(' | ')}`); }
     if (near.get(d.a.id).length) { d.a.near = near.get(d.a.id); nNear++; }
   }
   for (const a of articles) { delete a._text; delete a._titles; }
