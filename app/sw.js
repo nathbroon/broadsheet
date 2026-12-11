@@ -5,14 +5,14 @@
 // - Pictures: cache-first.
 // The "bs-offline" cache is filled by the app's "Save for offline" button and is never pruned
 // here, so a saved edition survives newer editions arriving before a flight.
-const SHELL = 'bs-shell-v18', DATA = 'bs-data-v2', IMG = 'bs-img-v1', OFFLINE = 'bs-offline';
+const SHELL = 'bs-shell-v19', DATA = 'bs-data-v2', IMG = 'bs-img-v1', OFFLINE = 'bs-offline';
 const SHELL_FILES = ['./', 'index.html', 'app.js', 'weather.js', 'manifest.webmanifest', 'looks/victorian.css', 'looks/modern.css', 'looks/briefing.css', 'looks/signal.css', 'looks/river.css', 'looks/deco.css', 'looks/teletext.css', 'looks/wire.css', 'looks/sunday.css', 'looks/papers.css', 'looks/british.css', 'looks/berliner.css', 'looks/nordic.css', 'looks/fraktur.css', 'looks/redtop.css', 'looks/compact.css', 'fonts/oswald-latin-wght-normal.woff2', 'fonts/poiret-one-latin-400-normal.woff2', 'fonts/courier-prime-latin-400-normal.woff2', 'fonts/courier-prime-latin-700-normal.woff2', 'fonts/archivo-latin-wdth-normal.woff2', 'fonts/vt323-latin-400-normal.woff2', 'fonts/inter-latin-wght-normal.woff2', 'fonts/newsreader-latin-wght-normal.woff2', 'fonts/space-grotesk-latin-wght-normal.woff2', 'fonts/ibm-plex-mono-latin-500-normal.woff2', 'icons/icon-192.png', 'icons/icon.svg', 'favicon.ico', 'icons/apple-touch-icon.png', 'fonts/unifrakturmaguntia-latin-400-normal.woff2', 'fonts/im-fell-english-latin-400-normal.woff2', 'fonts/im-fell-english-latin-400-italic.woff2', 'fonts/im-fell-english-sc-latin-400-normal.woff2', 'fonts/old-standard-tt-latin-400-normal.woff2', 'fonts/old-standard-tt-latin-400-italic.woff2', 'fonts/old-standard-tt-latin-700-normal.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => ![SHELL, DATA, IMG, OFFLINE].includes(k)).map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => ![SHELL, DATA, IMG, OFFLINE, 'bs-current', 'bs-saved'].includes(k)).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -36,8 +36,9 @@ async function article(req) {
   const data = await caches.open(DATA);
   try {
     const res = await fetch(req, { cache: 'no-cache' });
-    if (res.ok) data.put(new Request(req.url.split('?')[0]), res.clone());
-    return res;
+    if (res.ok) { data.put(new Request(req.url.split('?')[0]), res.clone()); return res; }
+    // gone from the site (a story that has left the edition): use a saved or cached copy if there is one
+    return (await caches.match(req, { ignoreSearch: true })) || res;
   } catch {
     return (await caches.match(req, { ignoreSearch: true })) || offlineJSON();
   }

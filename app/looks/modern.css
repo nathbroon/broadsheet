@@ -270,3 +270,17 @@ body[data-page="front"] .comic-img, .comic-small .comic-img { max-height: 220px;
 .misc-picture img { border-radius: calc(var(--r) * .6); }
 
 .formats-h { margin: 14px 0 6px; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+/* ---- saved for later, and the new-edition bar ---- */
+.card-actions .save { display: inline-flex; align-items: center; justify-content: center; }
+.card-actions .save svg { display: block; }
+.save[aria-pressed="true"] { color: var(--accent); }
+.save-art { display: inline-flex; align-items: center; gap: 5px; width: auto !important; padding: 0 10px !important; }
+.save-art span { font-size: .8rem; }
+.saved-note { color: var(--muted); font-size: .88rem; margin: 4px 0 16px; }
+.saved-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 18px 24px; align-items: start; }
+.edbar { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); display: flex; align-items: stretch;
+  max-width: calc(100% - 32px); background: var(--accent); color: var(--bg); border-radius: 22px; box-shadow: 0 6px 20px rgba(0,0,0,.25); overflow: hidden; }
+.edbar[hidden] { display: none; }
+.edbar button { border: 0; background: none; color: inherit; font: inherit; font-size: .85rem; font-weight: 700; min-height: 44px; padding: 0 16px; cursor: pointer; white-space: nowrap; }
+.edbar [data-edbar-later] { padding: 0 14px; border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent); font-size: 1.1rem; font-weight: 400; }

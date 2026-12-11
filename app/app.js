@@ -112,13 +112,42 @@ function reasons(a, broaden) {
 }
 
 // ---------------------------------------------------------------- data
-async function loadEdition({ bust = false } = {}) {
+// The edition you are reading stays put. A newer one is offered with a bar ("New edition · tap to read") and only
+// replaces the pages when you tap it, refresh, or come back after a long break. The one in use is kept on the device,
+// so a reload (or iOS closing the app while you read elsewhere) brings back exactly the same paper.
+const CURRENT = 'bs-current', SAVED = 'bs-saved', AWAY = 45 * 6e4;
+async function fetchEdition({ bust = false } = {}) {
   const res = await fetch(`data/edition.json${bust ? `?t=${Date.now()}` : ''}`, { cache: bust ? 'no-store' : 'no-cache' });
   if (!res.ok) throw new Error(`edition ${res.status}`);
-  state.edition = await res.json();
-  state.offlineSaved = +res.headers.get('X-Broadsheet-Saved') || 0;
+  return { ed: await res.json(), offline: +res.headers.get('X-Broadsheet-Saved') || 0 };
+}
+async function loadEdition(opts) { const { ed, offline } = await fetchEdition(opts); adoptEdition(ed, offline); }
+async function loadCurrent() {
+  try { const r = await (await caches.open(CURRENT)).match('current-edition'); return r ? await r.json() : null; } catch { return null; }
+}
+const newer = (x, y) => Date.parse(x.generated) > Date.parse(y.generated);
+async function checkForNewEdition() {
+  try {
+    const { ed, offline } = await fetchEdition();
+    if (state.edition && newer(ed, state.edition)) { state.pending = { ed, offline }; edBar(); }
+  } catch {}
+}
+function edBar() {
+  let bar = $('#edbar');
+  const show = !!state.pending && !routeNow().startsWith('#/a/');
+  if (!show) { if (bar) bar.hidden = true; return; }
+  if (!bar) { document.body.insertAdjacentHTML('beforeend', '<div id="edbar" class="edbar" role="status"><button data-adopt></button><button data-edbar-later aria-label="Not now">×</button></div>'); bar = $('#edbar'); }
+  bar.querySelector('[data-adopt]').textContent = `New edition · ${fmtTime(new Date(state.pending.ed.generated))} · tap to read`;
+  bar.hidden = false;
+}
+function adoptEdition(ed, offline = 0) {
+  state.edition = ed;
+  state.offlineSaved = offline;
+  state.pending = null; edBar();
+  caches.open(CURRENT).then(c => c.put('current-edition', new Response(JSON.stringify(ed), { headers: { 'Content-Type': 'application/json' } }))).catch(() => {});
   state.byId = Object.fromEntries(state.edition.articles.map(a => [a.id, a]));
   if (state.edition.extras && !state.edition.sections.includes('Miscellany')) state.edition.sections.push('Miscellany');
+  syncSavedSection();
   state.tt = null; // teletext page numbers are per edition
   if (state.edition.crypto?.salt !== state.keyCache?.salt) state.keyCache = null;
   // Prefetch article text in the background so the whole edition is readable offline.
@@ -126,12 +155,52 @@ async function loadEdition({ bust = false } = {}) {
 }
 async function prefetchEdition() {
   const ids = state.edition.articles.filter(a => a.hasBody).map(a => a.id);
-  navigator.serviceWorker?.controller?.postMessage({ type: 'prune', ids });
+  navigator.serviceWorker?.controller?.postMessage({ type: 'prune', ids: [...ids, ...savedList().map(x => x.id)] });
   let i = 0;
   await Promise.all(Array.from({ length: 3 }, async () => {
     while (i < ids.length) { const id = ids[i++]; try { await fetch(`data/a/${id}.json`); } catch {} }
   }));
 }
+// ---------------------------------------------------------------- saved for later
+// Saved stories keep their place (newest saved first) until you remove them, whatever new editions bring,
+// and their text and picture are stored on the device so they can be read offline.
+const savedList = () => state.saved || (state.saved = (() => { try { return JSON.parse(localStorage.getItem('bs-saved') || '[]'); } catch { return []; } })());
+const isSaved = id => savedList().some(x => x.id === id);
+const bookmark = on => `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const saveBtn = (a, cls = 'save') => `<button class="${cls}" data-save="${a.id}" aria-pressed="${isSaved(a.id)}" aria-label="${isSaved(a.id) ? 'Remove from Saved' : 'Save to read later'}" title="${isSaved(a.id) ? 'Saved · tap to remove' : 'Save to read later'}">${bookmark(isSaved(a.id))}${cls === 'save' ? '' : `<span>${isSaved(a.id) ? 'Saved' : 'Save'}</span>`}</button>`;
+function syncSavedSection() {
+  const s = state.edition?.sections; if (!s) return;
+  const k = s.indexOf('Saved');
+  if (savedList().length && k < 0) s.unshift('Saved'); else if (!savedList().length && k >= 0) s.splice(k, 1);
+}
+async function toggleSave(id) {
+  const list = savedList(), k = list.findIndex(x => x.id === id);
+  if (k >= 0) {
+    list.splice(k, 1); toast('Removed from Saved');
+    caches.open(SAVED).then(c => c.delete(`data/a/${id}.json`)).catch(() => {});
+  } else {
+    const a = state.byId[id]; if (!a) return;
+    list.unshift({ ...a, savedAt: Date.now() }); toast('Saved · find it under Saved, even after new editions');
+  }
+  try { localStorage.setItem('bs-saved', JSON.stringify(list)); } catch {}
+  syncSavedSection();
+  document.querySelectorAll(`[data-save="${id}"]`).forEach(b => { b.outerHTML = saveBtn(state.byId[id] || { id }, b.className); });
+  renderChrome();
+  if (routeNow() === '#/s/Saved' && k >= 0) document.querySelector(`.saved-list [data-id="${id}"]`)?.remove();
+  if (k < 0) try {
+    const a = state.byId[id], c = await caches.open(SAVED);
+    const r = await fetch(`data/a/${id}.json`); if (r.ok) await c.put(`data/a/${id}.json`, r);
+    if (a.image) await c.put(a.image, await fetch(a.image, { mode: 'no-cors' }));
+  } catch {}
+}
+function savedPage() {
+  const list = savedList(), read = readIds(), look = L();
+  main.innerHTML = `<div class="saved-page"><h2 class="page-head">${esc(look.label('Saved'))}</h2>
+    <p class="saved-note">${list.length ? 'Saved stories stay here, newest first, until you remove them, and they can be read offline.' : 'Nothing saved yet. Tap the bookmark on any story to keep it here for later.'}</p>
+    <div class="saved-list">${list.map((a, n) => { try { return look.card(state.byId[a.id] || a, { read, n: n + 1, size: 'normal' }); }
+      catch { return `<article class="item" data-id="${a.id}"><h3 class="headline"><a href="#/a/${a.id}">${esc(a.title)}</a></h3>${actions(a)}</article>`; } }).join('')}</div></div>`;
+}
+
 const visible = () => state.edition.articles.filter(a => !state.prefs.hiddenSources.includes(a.source));
 
 // ---------------------------------------------------------------- decryption (extracted text)
@@ -231,7 +300,7 @@ const secTag = a => a.tone === 'leader' ? 'Leader' : a.tone === 'letters' ? 'Let
 const SEC_KEY = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const VICTORIAN = { World: 'Foreign Intelligence', UK: 'Home News', Denmark: 'Danish Affairs', Science: 'Science & Discovery',
   Technology: 'Invention & Industry', Business: 'Commerce & Finance', Culture: 'Arts & Letters', Longreads: 'The Long Read', Scotland: 'Scottish Affairs', Comics: 'Cartoons & Comic Cuts', Kitchen: 'Household Management',
-  Opinion: 'Leaders & Opinion', Obituaries: 'Obituaries', Miscellany: 'The Miscellany' };
+  Opinion: 'Leaders & Opinion', Obituaries: 'Obituaries', Miscellany: 'The Miscellany', Saved: 'Kept for Later' };
 const darkNow = () => state.prefs.theme === 'dark' || (state.prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 const ORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const dayOfYear = d => Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
@@ -240,7 +309,7 @@ const ICON_MOON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" s
 const themeIcon = () => darkNow() ? ICON_SUN : ICON_MOON;
 const editionName = d => { const h = d.getHours(); return h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening'; };
 const whyAttr = (a, broaden) => encodeURIComponent(JSON.stringify(reasons(a, broaden)));
-const actions = (a, broaden) => `<span class="card-actions">
+const actions = (a, broaden) => `<span class="card-actions">${saveBtn(a)}
   <button class="why" data-why="${whyAttr(a, broaden)}" aria-label="Why this story?" title="Why this story?">?</button>
   <button class="less" data-less="${a.id}" aria-label="Show less like this" title="Less like this">−</button></span>`;
 const routeNow = () => location.hash || '#/';
@@ -250,18 +319,30 @@ const linkOut = a => `<a href="${esc(a.url)}" target="_blank" rel="noopener" lan
 const initials = name => name.replace(/^The /, '').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
 // Ranked stories, split into those readable in the app and headline-only "wires".
+// Each edition's order is worked out once and then kept: opening a story, reading it or the paper learning from it
+// never reshuffles the pages. Stories you've read stay where they were (shown as read); only "Less like this" removes one.
+// A new order is worked out when you take a new edition or change which sources you hide.
 function ranked() {
   const read = readIds();
-  const all = visible().map(a => ({ a, s: score(a, read), aff: affinity(a) }));
-  all.sort((x, y) => y.s - x.s);
-  return { read, arts: all.filter(x => x.a.hasBody), wires: all.filter(x => !x.a.hasBody).map(x => x.a) };
+  const key = `${state.edition.id}|${state.prefs.hiddenSources.join(',')}`;
+  let f = state.frozen?.key === key ? state.frozen : null;
+  if (!f) { try { f = JSON.parse(localStorage.getItem('bs-frozen') || 'null'); } catch {} if (f?.key !== key) f = null; }
+  if (!f) {
+    const all = visible().map(a => ({ id: a.id, s: score(a, read), aff: affinity(a) })).sort((x, y) => y.s - x.s);
+    f = { key, order: all.map(x => x.id), aff: Object.fromEntries(all.map(x => [x.id, +x.aff.toFixed(3)])), read: [...read].filter(id => state.byId[id]) };
+    try { localStorage.setItem('bs-frozen', JSON.stringify(f)); } catch {}
+  }
+  state.frozen = f;
+  const less = new Set(state.model.history.filter(h => h.kind === 'less').map(h => h.id));
+  const all = f.order.map(id => state.byId[id]).filter(a => a && !less.has(a.id)).map(a => ({ a, aff: f.aff[a.id] ?? 0 }));
+  return { read, layoutRead: new Set(f.read), arts: all.filter(x => x.a.hasBody), wires: all.filter(x => !x.a.hasBody).map(x => x.a) };
 }
 // A front-page plan shared by every format: lead, top stories, ~20% broadening, per-section picks.
 function plan({ top: nTop = 4, broaden: nB = 4, perSection = 4 } = {}) {
   const r = ranked(); const used = new Set();
   const take = (list, n) => { const out = []; for (const x of list) { if (out.length >= n) break; if (!used.has(x.a.id)) { used.add(x.a.id); out.push(x.a); } } return out; };
   const news = r.arts.filter(x => !x.a.kind && !x.a.tone); // comics, recipes, comment and obituaries never lead the paper
-  const unread = news.filter(x => !r.read.has(x.a.id));
+  const unread = news.filter(x => !r.layoutRead.has(x.a.id)); // as it was when the edition was laid out
   const lead = take(unread, 1)[0] || take(news, 1)[0];
   const brief = unread.filter(x => x.a !== lead).slice(0, 5).map(x => x.a);
   const comics = r.arts.filter(x => x.a.kind === 'comic');
@@ -293,7 +374,7 @@ const refreshBtn = (text, cls = 'refresh') => `<button class="${cls}" data-refre
 
 
 // Teletext page numbers: stories 101–189 in front-page order; sections on fixed pages.
-const TT_SECTIONS = { World: 210, UK: 220, Scotland: 225, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270, Opinion: 275, Longreads: 280, Obituaries: 285, Comics: 290, Kitchen: 300, Miscellany: 500 };
+const TT_SECTIONS = { World: 210, UK: 220, Scotland: 225, Denmark: 230, Science: 240, Technology: 250, Business: 260, Culture: 270, Saved: 190, Opinion: 275, Longreads: 280, Obituaries: 285, Comics: 290, Kitchen: 300, Miscellany: 500 };
 function ttAssign(list) {
   state.tt ||= { byId: {}, byNum: {}, next: 101 };
   for (const a of list) {
@@ -1065,21 +1146,22 @@ function renderChrome() {
 const offlineNote = () => state.offlineSaved
   ? `<p class="offline-note">You’re offline. Reading the edition you saved ${new Date(state.offlineSaved).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.</p>` : '';
 function frontPage() { main.innerHTML = offlineNote() + L().front(); }
-function sectionPage(name) { main.innerHTML = name === 'Miscellany' ? miscPage() : L().section(name); }
+function sectionPage(name) { if (name === 'Saved') return savedPage(); main.innerHTML = name === 'Miscellany' ? miscPage() : L().section(name); }
 function sectionsIndex() {
   const counts = {};
   visible().filter(a => a.hasBody).forEach(a => { counts[a.section] = (counts[a.section] || 0) + 1; if (a.long) counts.Longreads = (counts.Longreads || 0) + 1; });
+  counts.Saved = savedList().length;
   if (state.edition.extras) counts.Miscellany = MISC_FULL.filter(k => MISC_PARTS[k](state.edition.extras, true)).length;
   main.innerHTML = L().index(counts);
 }
 
 async function articlePage(id) {
-  const a = state.byId[id];
+  const a = state.byId[id] || savedList().find(x => x.id === id);
   if (!a) { main.innerHTML = '<p class="empty">That story is no longer in the current edition. <a href="#/">Back to the front page</a></p>'; return; }
   learn(a, 1, 'open');
   const why = reasons(a, affinity(a) <= 0.05 && a.importance > 0.5);
   main.innerHTML = `<div class="art-bar"><a class="back" href="#/" data-back>${esc(L().back)}</a>
-    <span class="tools" role="group" aria-label="Text size"><button data-size="-1" aria-label="Smaller text">A−</button><button data-size="1" aria-label="Larger text">A+</button></span></div><article class="story" lang="${a.lang}" data-sec="${SEC_KEY(a.section)}">
+    <span class="tools" role="group" aria-label="Text size">${saveBtn(a, 'save save-art')}<button data-size="-1" aria-label="Smaller text">A−</button><button data-size="1" aria-label="Larger text">A+</button></span></div><article class="story" lang="${a.lang}" data-sec="${SEC_KEY(a.section)}">
     <div class="kicker">${esc(L().label(a.section))} · ${esc(a.sourceName)}</div>
     <h2 class="story-title">${esc(a.title)}</h2>
     ${a.standfirst ? `<p class="story-standfirst">${esc(a.standfirst)}</p>` : ''}
@@ -1327,17 +1409,23 @@ document.addEventListener('click', ev => {
   const back = ev.target.closest('[data-back]');
   if (back) { ev.preventDefault(); history.length > 1 ? history.back() : (location.hash = '#/'); return; }
   const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.save) { toggleSave(b.dataset.save); return; }
+  if (b.dataset.adopt !== undefined) {
+    if (state.pending) { adoptEdition(state.pending.ed, state.pending.offline); state.scrollPos = {}; location.hash === '#/' ? route() : (location.hash = '#/'); toast('New edition'); }
+    return;
+  }
+  if (b.dataset.edbarLater !== undefined) { $('#edbar').hidden = true; return; }
   if (b.dataset.why) {
     const open = b.closest('.item').querySelector('.why-pop');
     if (open) { open.remove(); return; }
     const list = JSON.parse(decodeURIComponent(b.dataset.why));
     b.closest('.item').insertAdjacentHTML('beforeend', `<ul class="why-pop">${list.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`);
   } else if (b.dataset.less) {
-    const a = state.byId[b.dataset.less]; if (!a) return;
+    const a = state.byId[b.dataset.less] || savedList().find(x => x.id === b.dataset.less); if (!a) return;
     learn(a, -4, 'less'); toast(`Fewer stories like this`);
     const c = b.closest('.item'); if (c) { c.classList.add('dismissed'); setTimeout(() => c.remove(), 250); }
   } else if (b.dataset.more) {
-    const a = state.byId[b.dataset.more]; if (!a) return;
+    const a = state.byId[b.dataset.more] || savedList().find(x => x.id === b.dataset.more); if (!a) return;
     learn(a, 4, 'more'); toast('More stories like this');
   }
 });
@@ -1427,11 +1515,16 @@ async function refreshAll() {
 }
 
 // ---------------------------------------------------------------- routing
+// Coming back from a story returns you to the same place on the page you left.
 let lastRoute = null;
+state.scrollPos = (() => { try { return JSON.parse(sessionStorage.getItem('bs-scroll') || '{}'); } catch { return {}; } })();
+addEventListener('scroll', () => { if (lastRoute && !lastRoute.startsWith('#/a/')) { state.scrollPos[lastRoute] = scrollY; clearTimeout(route.t); route.t = setTimeout(() => { try { sessionStorage.setItem('bs-scroll', JSON.stringify(state.scrollPos)); } catch {} }, 200); } }, { passive: true });
 async function route() {
   if (!location.hash.startsWith('#/a/')) finishReading();
   const h = location.hash || '#/';
-  if (lastRoute !== null && lastRoute !== h) window.scrollTo(0, 0); // each page starts at the top
+  const restore = !h.startsWith('#/a/') && (lastRoute === null || lastRoute.startsWith('#/a/')) ? state.scrollPos[h] : null;
+  if (lastRoute !== null && lastRoute !== h && restore == null) window.scrollTo(0, 0); // other pages start at the top
+  try { localStorage.setItem('bs-active', Date.now()); } catch {}
   document.body.dataset.page = h.startsWith('#/a/') ? 'article' : h.startsWith('#/s/') ? 'section' : h === '#/' || h === '' ? 'front' : 'other';
   lastRoute = h;
   renderChrome();
@@ -1441,15 +1534,26 @@ async function route() {
   else if (h === '#/sections') sectionsIndex();
   else { frontPage(); refreshWeather(); }
   if (!h.startsWith('#/a/')) main.focus({ preventScroll: true });
+  if (restore != null) {
+    // pictures and fonts can still be arriving, so settle the position a few times unless you start scrolling first
+    let moved = false; const stop = () => { moved = true; };
+    addEventListener('touchstart', stop, { once: true, passive: true }); addEventListener('wheel', stop, { once: true, passive: true });
+    const go = () => { if (!moved && lastRoute === h) window.scrollTo(0, restore); };
+    go(); requestAnimationFrame(go); [120, 350, 800, 1500].forEach(t => setTimeout(go, t));
+  }
+  edBar();
 }
 addEventListener('hashchange', route);
 
-// Refresh when the app comes back to the foreground with a newer edition.
+// Back in the foreground: after a long break take the newest edition; otherwise just offer it.
+const lastActive = () => +localStorage.getItem('bs-active') || 0;
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || !state.edition || location.hash.startsWith('#/a/')) return;
-  if (Date.now() - Date.parse(state.edition.generated) < 25 * 6e4) return;
-  const before = state.edition.generated;
-  try { await loadEdition(); if (state.edition.generated !== before) { route(); toast('New edition'); } } catch {}
+  if (document.visibilityState === 'hidden') { try { localStorage.setItem('bs-active', Date.now()); } catch {} return; }
+  if (!state.edition) return;
+  if (Date.now() - lastActive() > AWAY && !location.hash.startsWith('#/a/')) {
+    try { const { ed, offline } = await fetchEdition(); if (newer(ed, state.edition)) { adoptEdition(ed, offline); state.scrollPos = {}; route(); toast('New edition'); } } catch {}
+  } else checkForNewEdition();
+  try { localStorage.setItem('bs-active', Date.now()); } catch {}
 });
 
 (async () => {
@@ -1462,7 +1566,11 @@ document.addEventListener('visibilitychange', async () => {
     navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
   }
   await loadLocal();
-  try { await loadEdition(); }
-  catch { main.innerHTML = '<p class="empty">Couldn’t load the edition. Check your connection and try again.</p>'; return; }
-  route();
+  const cur = await loadCurrent();
+  if (cur && Date.now() - lastActive() < AWAY) { adoptEdition(cur); route(); checkForNewEdition(); }
+  else {
+    try { await loadEdition(); }
+    catch { if (cur) adoptEdition(cur); else { main.innerHTML = '<p class="empty">Couldn’t load the edition. Check your connection and try again.</p>'; return; } }
+    state.scrollPos = {}; route();
+  }
 })();
