@@ -339,11 +339,13 @@ function ranked() {
 }
 // A front-page plan shared by every format: lead, top stories, ~20% broadening, per-section picks.
 function plan({ top: nTop = 4, broaden: nB = 4, perSection = 4 } = {}) {
-  const r = ranked(); const used = new Set();
-  const take = (list, n) => { const out = []; for (const x of list) { if (out.length >= n) break; if (!used.has(x.a.id)) { used.add(x.a.id); out.push(x.a); } } return out; };
+  const r = ranked(); const used = new Set(), twins = new Set();
+  // A story almost identical to one already on the page is left off (it's linked from that story instead).
+  const take = (list, n) => { const out = []; for (const x of list) { if (out.length >= n) break; if (!used.has(x.a.id) && !twins.has(x.a.id)) { used.add(x.a.id); (x.a.near || []).forEach(id => twins.add(id)); out.push(x.a); } } return out; };
   const news = r.arts.filter(x => !x.a.kind && !x.a.tone); // comics, recipes, comment and obituaries never lead the paper
   const unread = news.filter(x => !r.layoutRead.has(x.a.id)); // as it was when the edition was laid out
   const lead = take(unread, 1)[0] || take(news, 1)[0];
+  state.leadId = lead?.id;
   const brief = unread.filter(x => x.a !== lead).slice(0, 5).map(x => x.a);
   const comics = r.arts.filter(x => x.a.kind === 'comic');
   const comic = take(comics.filter(x => x.a.source === 'punch'), 1)[0] || take(comics, 1)[0] || null;
@@ -1145,7 +1147,29 @@ function renderChrome() {
 
 const offlineNote = () => state.offlineSaved
   ? `<p class="offline-note">You’re offline. Reading the edition you saved ${new Date(state.offlineSaved).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.</p>` : '';
-function frontPage() { main.innerHTML = offlineNote() + L().front(); }
+function frontPage() {
+  main.innerHTML = offlineNote() + L().front();
+  // The lead story carries links to related coverage, whatever the format.
+  const lead = state.byId[state.leadId], card = lead && main.querySelector(`.item[data-id="${lead.id}"]`);
+  const rel = lead ? relatedOf(lead).slice(0, 3) : [];
+  if (card && rel.length) {
+    const html = `<div class="rel-links"><span class="rel-h">${esc(RELATED_LABEL())}</span><ul>${rel.map(x => `<li>${relLink(x)}</li>`).join('')}</ul></div>`;
+    const meta = card.querySelector('.meta, .byline, .tt-meta, .slug-end'); meta ? meta.insertAdjacentHTML('beforebegin', html) : card.insertAdjacentHTML('beforeend', html);
+  }
+}
+// ---------------------------------------------------------------- related coverage
+const RELATED_LABEL = () => state.prefs.look === 'victorian' ? 'Related Intelligence' : state.prefs.look === 'teletext' || state.prefs.look === 'wire' ? 'RELATED' : 'Related';
+const relatedOf = a => (a.related || []).map(id => state.byId[id]).filter(x => x && !state.prefs.hiddenSources.includes(x.source));
+const relLink = x => x.hasBody ? `<a href="#/a/${x.id}" lang="${x.lang}">${esc(x.title)}</a> <span>${esc(x.sourceName)}</span>`
+  : `<a href="${esc(x.url)}" target="_blank" rel="noopener" lang="${x.lang}">${esc(x.title)} ↗</a> <span>${esc(x.sourceName)}</span>`;
+function relatedBlock(a) {
+  const rel = relatedOf(a); if (!rel.length) return '';
+  const read = readIds();
+  const title = state.prefs.look === 'victorian' ? 'Related Intelligence' : state.prefs.look === 'teletext' || state.prefs.look === 'wire' ? 'MORE ON THIS STORY' : 'More on this story';
+  return `<div class="also related"><h3>${title}</h3><ul>${rel.map(x => `<li class="${read.has(x.id) ? 'is-read' : ''}">${x.hasBody
+    ? `<a href="#/a/${x.id}" lang="${x.lang}">${esc(x.title)}</a>` : `<a href="${esc(x.url)}" target="_blank" rel="noopener" lang="${x.lang}">${esc(x.title)} ↗</a>`}
+    <span class="rel-meta">${esc([x.tone ? secTag(x) : x.sourceName, L().label(x.section), ago(x.published), read.has(x.id) ? 'read' : ''].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul></div>`;
+}
 function sectionPage(name) { if (name === 'Saved') return savedPage(); main.innerHTML = name === 'Miscellany' ? miscPage() : L().section(name); }
 function sectionsIndex() {
   const counts = {};
@@ -1168,6 +1192,7 @@ async function articlePage(id) {
     <div class="story-meta">${a.byline ? `<span>${esc(a.byline)}</span>` : ''}<span>${new Date(a.published).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>${a.readingMinutes ? `<span>${a.readingMinutes} min read</span>` : ''}</div>
     <div class="story-body" id="storyBody"><p class="loading">Loading…</p></div>
     <p class="original"><a href="${esc(a.url)}" target="_blank" rel="noopener">Read the original at ${esc(a.sourceName)} ↗</a></p>
+    ${relatedBlock(a)}
     ${a.alsoIn.length ? `<div class="also"><h3>Also covered by</h3><ul>${a.alsoIn.map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}: ${esc(x.title)}</a></li>`).join('')}</ul></div>` : ''}
     <aside class="why-box"><h3>Why this story</h3><ul>${why.map(r => `<li>${esc(r)}</li>`).join('')}</ul></aside>
     <div class="feedback" role="group" aria-label="Tune your paper">

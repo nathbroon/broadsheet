@@ -358,3 +358,19 @@ body[data-page="front"] .columns .comic-card { text-align: center; }
 .edbar [data-edbar-later] { padding: 0 14px; border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent); font-size: 1.1rem; font-weight: 400; }
 .edbar { border-radius: 0; background: var(--ink); color: var(--paper, var(--bg)); font-family: var(--fell-sc); }
 .saved-list .item { border-bottom: 1px solid var(--hair); padding-bottom: 12px; }
+
+/* ---- related coverage ---- */
+.rel-links { position: relative; z-index: 1; margin: 8px 0 4px; padding-top: 8px; border-top: 1px solid var(--line, var(--hair)); font-size: .86rem; line-height: 1.35; }
+.rel-h { display: block; margin-bottom: 4px; font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.rel-links ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.rel-links li { padding-left: 14px; position: relative; }
+.rel-links li::before { content: "›"; position: absolute; left: 2px; color: var(--accent); font-weight: 700; }
+.rel-links a { color: inherit; text-decoration: none; font-weight: 600; }
+.rel-links a:hover { text-decoration: underline; }
+.rel-links span { color: inherit; opacity: .65; font-size: .76rem; white-space: nowrap; }
+.related li { margin-bottom: 8px; }
+.related .rel-meta { display: block; font-size: .78rem; color: var(--muted); }
+.related li.is-read a { opacity: .7; }
+.rel-h { font-family: var(--fell-sc); font-weight: 400; text-transform: none; letter-spacing: .04em; font-size: .85rem; }
+.rel-links a { font-family: var(--fell); font-weight: 400; }
+.rel-links { text-align: left; }

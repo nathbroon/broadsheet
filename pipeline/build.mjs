@@ -355,7 +355,54 @@ async function fromPunch(src) {
   return { items, errors: items.length ? [] : errors };
 }
 
-// ---------- de-duplication ----------
+// ---------- de-duplication and related coverage ----------
+const stem = w => w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.length > 4 && /[^su]s$/.test(w) ? w.slice(0, -1) : w;
+// Names: capitalised words that don't open a sentence (people, places, organisations). Headlines Written In Title Case are skipped.
+function names(text) {
+  const out = new Set();
+  for (const part of String(text).split(/\n|(?<=[.!?:;])\s+|\s+[-–—|]\s+/)) {
+    const words = part.trim().split(/\s+/);
+    const caps = words.filter(w => /^[“"‘'(]?[A-ZÆØÅ]/.test(w)).length;
+    if (words.length > 4 && caps / words.length > 0.6) continue;
+    words.forEach((w, k) => {
+      const m = k > 0 && w.match(/^[“"‘'(]?([A-ZÆØÅ][\p{L}’'-]{2,})/u);
+      if (m) { const t = stem(m[1].toLowerCase().replace(/[’']s$/, '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')); if (!STOP.has(t)) out.add(t); }
+    });
+  }
+  return out;
+}
+// Related coverage: stories that share rare words and names (weighted by how unusual they are in today's edition).
+// "near" marks stories so alike that the front page shows only one of them; "related" lists up to five for the story page.
+function relate(articles) {
+  const pool = articles.filter(a => !a.kind);
+  const docs = pool.map(a => ({ a, tok: new Set(tokens(a._text).map(stem)), ttl: new Set(tokens(a._titles.join(' ')).map(stem)), nm: names(a._text) }));
+  const df = new Map(); for (const d of docs) for (const t of d.tok) df.set(t, (df.get(t) || 0) + 1);
+  const N = docs.length, idf = t => Math.log((N + 1) / ((df.get(t) || 0) + 0.5));
+  for (const d of docs) { d.w = 0; for (const t of d.tok) d.w += idf(t) * (d.nm.has(t) ? 1.5 : 1); d.tw = 0; for (const t of d.ttl) d.tw += idf(t); }
+  const sim = (x, y) => {
+    let s = 0, names = 0; for (const t of x.tok) if (y.tok.has(t)) { const both = x.nm.has(t) && y.nm.has(t); s += idf(t) * (both ? 1.5 : 1); if (both) names++; }
+    let st = 0; for (const t of x.ttl) if (y.ttl.has(t)) st += idf(t);
+    return { s: s / Math.sqrt(x.w * y.w || 1), t: st / Math.sqrt(x.tw * y.tw || 1), names };
+  };
+  const rel = new Map(docs.map(d => [d.a.id, []])); const near = new Map(docs.map(d => [d.a.id, []]));
+  for (let i = 0; i < docs.length; i++) for (let k = i + 1; k < docs.length; k++) {
+    const x = docs[i], y = docs[k], r = sim(x, y);
+    if (r.s < 0.2 || (r.names === 0 && r.s < 0.3)) continue;
+    rel.get(x.a.id).push([y.a.id, r.s]); rel.get(y.a.id).push([x.a.id, r.s]);
+    if (r.s >= 0.42 && r.t >= 0.3 && !x.a.tone && !y.a.tone) { near.get(x.a.id).push(y.a.id); near.get(y.a.id).push(x.a.id); }
+  }
+  let nRel = 0, nNear = 0; const samples = [];
+  for (const d of docs) {
+    const list = rel.get(d.a.id).sort((p, q) => q[1] - p[1]).slice(0, 5);
+    if (list.length) { d.a.related = list.map(([id]) => id); nRel++; if (samples.length < 12 && d.a.importance > 0.3) samples.push(`  ${d.a.title.slice(0, 60)}  →  ${list.slice(0, 2).map(([id, sc]) => `${byIdArt(articles, id).title.slice(0, 50)} (${sc.toFixed(2)})`).join(' | ')}`); }
+    if (near.get(d.a.id).length) { d.a.near = near.get(d.a.id); nNear++; }
+  }
+  for (const a of articles) { delete a._text; delete a._titles; }
+  console.log(`\nRelated coverage: ${nRel} stories with related links, ${nNear} near-duplicates kept off the same front page`);
+  samples.forEach(x => console.log(x));
+}
+const byIdArt = (list, id) => list.find(a => a.id === id);
+
 function jaccard(a, b) {
   const A = new Set(a), B = new Set(b);
   let inter = 0; for (const x of A) if (B.has(x)) inter++;
@@ -364,13 +411,17 @@ function jaccard(a, b) {
 function cluster(items, order) {
   const clusters = [];
   for (const it of items) {
-    it._tok = tokens(it.title);
+    it._tok = tokens(it.title).map(stem);
+    it._full = [...new Set([...it._tok, ...tokens(it.standfirst || '').map(stem)])];
     // Compare with each cluster's first story only, so clusters can't snowball through chains of loose matches.
+    // Titles decide most merges; the standfirst settles reports whose headlines are worded differently.
     const hit = clusters.find(c => {
       const o = c[0];
       if (c.some(x => x.source === it.source)) return false;
       const { j, inter } = jaccard(o._tok, it._tok);
-      return j >= 0.5 || (inter >= 4 && j >= 0.35);
+      if (j >= 0.5 || (inter >= 4 && j >= 0.35)) return true;
+      const f = jaccard(o._full, it._full);
+      return inter >= 3 && f.inter >= 6 && f.j >= 0.3;
     });
     hit ? hit.push(it) : clusters.push([it]);
   }
@@ -473,12 +524,13 @@ async function main() {
       kind: it.kind || undefined, tone: it.tone || undefined,
       keywords: keywords(it.title, it.standfirst),
       alsoIn: c.slice(1).map(x => ({ source: x.source, name: byId[x.source].name, url: x.url, title: x.title })),
-      _body: it.body,
+      _body: it.body, _text: c.map(x => `${x.title}. ${x.standfirst || ''}`).join(' \n '), _titles: c.map(x => x.title),
     };
   });
   const maxRaw = Math.max(...articles.map(a => a.raw), 1);
   articles.forEach(a => { a.importance = +(a.raw / maxRaw).toFixed(3); delete a.raw; });
   articles.sort((a, b) => b.importance - a.importance);
+  relate(articles);
 
   // Write output.
   await fs.mkdir(path.join(OUT, 'data', 'a'), { recursive: true });
