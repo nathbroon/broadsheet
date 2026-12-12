@@ -297,3 +297,17 @@ body[data-page="front"] .comic-img, .comic-small .comic-img { max-height: 220px;
 .related li { margin-bottom: 8px; }
 .related .rel-meta { display: block; font-size: .78rem; color: var(--muted); }
 .related li.is-read a { opacity: .7; }
+
+/* ---- pull to refresh ---- */
+html { overscroll-behavior-y: none; }
+.ptr { position: fixed; z-index: 40; top: calc(env(safe-area-inset-top) - 52px); left: 50%; transform: translate(-50%, 0); display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px 8px 10px; border-radius: 22px; background: var(--card, var(--paper, #fff)); color: var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,.22);
+  font: 600 .82rem/1 system-ui, -apple-system, sans-serif; pointer-events: none; opacity: 0; transition: transform .25s ease, opacity .2s; }
+.ptr.on { opacity: 1; transition: none; }
+.ptr svg { flex: none; color: var(--accent); transition: transform .15s; }
+.ptr.ready svg { color: var(--accent); }
+.ptr.busy { transition: transform .2s ease; }
+.ptr.busy svg { display: none; }
+.ptr.busy::before { content: ""; width: 16px; height: 16px; border: 2.5px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: ptr-spin .8s linear infinite; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ptr.busy::before { animation-duration: 2.4s; } }

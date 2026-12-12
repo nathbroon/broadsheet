@@ -1535,9 +1535,57 @@ async function refreshAll() {
   const before = state.edition?.generated;
   try { await loadEdition(); } catch { toast('You seem to be offline'); return; }
   await refreshWeather(true);
-  if (!routeNow().startsWith('#/a/')) route(); else renderChrome();
-  toast(state.edition.generated !== before ? 'New edition' : 'Up to date');
+  const fresh = state.edition.generated !== before;
+  if (fresh) { state.scrollPos = {}; if (!routeNow().startsWith('#/a/')) { route(); window.scrollTo(0, 0); } else renderChrome(); }
+  toast(fresh ? 'New edition' : `Up to date · edition of ${fmtTime(new Date(state.edition.generated))}`);
 }
+
+// ---------------------------------------------------------------- pull to refresh
+// Pull down from the top of any page (not a story) to take the newest edition. With a GitHub token saved and the
+// newest edition more than 15 minutes old, it also asks GitHub to gather a fresh one.
+async function pullRefresh() {
+  const before = state.edition?.generated;
+  try { await loadEdition({ bust: true }); } catch { toast('You seem to be offline'); return; }
+  refreshWeather(true);
+  const fresh = state.edition.generated !== before;
+  if (fresh) { state.scrollPos = {}; route(); window.scrollTo(0, 0); toast('New edition'); }
+  if (ghToken() && Date.now() - Date.parse(state.edition.generated) > 15 * 6e4) fetchLatest();
+  else if (!fresh) toast(`Up to date · edition of ${fmtTime(new Date(state.edition.generated))}`);
+}
+(() => {
+  const el = document.createElement('div'); el.id = 'ptr'; el.className = 'ptr'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 4v13m0 0-5.5-5.5M12 17l5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span>';
+  document.body.append(el);
+  const GO = 72, MAX = 120; let y0 = null, x0 = 0, d = 0, pulling = false, busy = false;
+  const show = (px, label, cls) => { el.className = `ptr on ${cls || ''}`; el.style.transform = `translate(-50%, ${Math.round(px)}px)`;
+    el.querySelector('span').textContent = label; el.querySelector('svg').style.transform = `rotate(${Math.min(1, px / GO) * 180}deg)`; };
+  const hide = () => { el.className = 'ptr'; el.style.transform = ''; };
+  addEventListener('touchstart', e => {
+    y0 = null;
+    if (busy || e.touches.length !== 1 || scrollY > 2 || routeNow().startsWith('#/a/') || document.querySelector('dialog[open]')) return;
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; d = 0; pulling = false;
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    const dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+    if (!pulling) {
+      if (dy < 0 || Math.abs(dx) > Math.abs(dy) || scrollY > 2) { y0 = null; return; } // scrolling or swiping sideways
+      if (dy < 10) return;
+      pulling = true;
+    }
+    if (e.cancelable) e.preventDefault();
+    d = Math.min(MAX, (dy - 10) * 0.55);
+    show(d, d >= GO ? 'Release to refresh' : 'Pull to refresh', d >= GO ? 'ready' : '');
+  }, { passive: false });
+  const end = async () => {
+    if (y0 == null || !pulling) { y0 = null; return; }
+    y0 = null; pulling = false;
+    if (d < GO) return hide();
+    busy = true; show(GO, 'Checking for news…', 'busy');
+    try { await pullRefresh(); } finally { busy = false; hide(); }
+  };
+  addEventListener('touchend', end); addEventListener('touchcancel', () => { y0 = null; pulling = false; hide(); });
+})();
 
 // ---------------------------------------------------------------- routing
 // Coming back from a story returns you to the same place on the page you left.

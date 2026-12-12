@@ -374,3 +374,18 @@ body[data-page="front"] .columns .comic-card { text-align: center; }
 .rel-h { font-family: var(--fell-sc); font-weight: 400; text-transform: none; letter-spacing: .04em; font-size: .85rem; }
 .rel-links a { font-family: var(--fell); font-weight: 400; }
 .rel-links { text-align: left; }
+
+/* ---- pull to refresh ---- */
+html { overscroll-behavior-y: none; }
+.ptr { position: fixed; z-index: 40; top: calc(env(safe-area-inset-top) - 52px); left: 50%; transform: translate(-50%, 0); display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px 8px 10px; border-radius: 22px; background: var(--card, var(--paper, #fff)); color: var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,.22);
+  font: 600 .82rem/1 system-ui, -apple-system, sans-serif; pointer-events: none; opacity: 0; transition: transform .25s ease, opacity .2s; }
+.ptr.on { opacity: 1; transition: none; }
+.ptr svg { flex: none; color: var(--accent); transition: transform .15s; }
+.ptr.ready svg { color: var(--accent); }
+.ptr.busy { transition: transform .2s ease; }
+.ptr.busy svg { display: none; }
+.ptr.busy::before { content: ""; width: 16px; height: 16px; border: 2.5px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: ptr-spin .8s linear infinite; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ptr.busy::before { animation-duration: 2.4s; } }
+.ptr { font-family: var(--fell-sc), serif; font-weight: 400; border-radius: 0; border: 1px solid var(--ink); box-shadow: none; }

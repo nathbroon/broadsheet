@@ -26,6 +26,7 @@ A personal newspaper: reputable, free-to-read sources laid out like a front page
 
 - **Each edition's layout is fixed once it's worked out.** Reading a story, or the paper learning from what you read, never reshuffles it. Read stories stay where they were, shown as read. Only "Less like this" removes a story. A new order is worked out when you take a new edition or change hidden sources.
 - **Back returns you to the same place** on the page you left.
+- **Pull down to refresh** from the top of any page except a story: it fetches the newest edition. With a GitHub token saved, and the newest edition more than 15 minutes old, it also asks GitHub to gather a fresh one.
 - **New editions wait for you.** When one arrives, a "New edition · tap to read" bar appears, and the pages change only when you tap it or refresh. The edition you're reading is kept on the device, so a reload brings back the same paper. After 45 minutes away, the app opens on the newest edition.
 - **Saved:** the bookmark on any story keeps it in a Saved section, newest first, until you remove it. A saved story's text and picture are stored on the device, so it stays readable offline and after it has left the edition.
 
